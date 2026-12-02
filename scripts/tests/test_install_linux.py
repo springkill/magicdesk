@@ -229,7 +229,9 @@ if os.environ.get("TEST_FAIL") == stage and "MAGICDESK_BUILD_PHASE=dependencies"
         self.assertIn("Autolock=false", block)
         self.assertIn("LockOnResume=false", block)
         # Only GUI profiles with desktop services get it.
-        self.assertLess(setup.index('if [ "$gui_services" = yes ]'), setup.index("/etc/xdg/kscreenlockerrc"))
+        locker = setup.index("/etc/xdg/kscreenlockerrc")
+        self.assertLess(setup.index('if [ "$gui_services" = yes ]'), locker)
+        self.assertLess(locker, setup.index('# Protocol-specific entries are ours'))
 
     def test_new_install_rejects_keeping_a_missing_gui(self):
         result = self.run_script('--yes', '--distro', 'alpine', '--gui', 'keep', '--gpu', 'turnip')

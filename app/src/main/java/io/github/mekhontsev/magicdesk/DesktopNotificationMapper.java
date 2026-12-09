@@ -64,17 +64,14 @@ final class DesktopNotificationMapper {
         }
 
         final int userId = FrameworkUserApi.userId(statusBarNotification.getUser());
-        final String source = linuxApplication(context.getPackageName(),
-                statusBarNotification.getPackageName(), notification.getChannelId(),
-                extras.getString(LinuxNotifications.EXTRA_APP));
+        final String linuxLabel = linuxApplication(context.getPackageName(), statusBarNotification.getPackageName(),
+                notification.getChannelId(), extras.getString(LinuxNotifications.EXTRA_APP));
         return new DesktopNotificationListenerService.Entry(
                 statusBarNotification.getKey(),
                 statusBarNotification.getPackageName(),
                 userId,
-                source.isEmpty() ? loadApplicationLabel(
-                        context, userId, statusBarNotification.getPackageName()) : source,
-                source,
-                preview(160, extras.getCharSequence(Notification.EXTRA_TITLE)),
+                linuxLabel.isEmpty() ? loadApplicationLabel(context, userId, statusBarNotification.getPackageName()) : linuxLabel,
+                linuxLabel, preview(160, extras.getCharSequence(Notification.EXTRA_TITLE)),
                 getNotificationText(extras),
                 statusBarNotification.getPostTime(),
                 importance,
@@ -82,6 +79,7 @@ final class DesktopNotificationMapper {
                 notification.contentIntent != null,
                 statusBarNotification.isClearable(),
                 statusBarNotification.isOngoing(),
+                statusBarNotification.isGroup() ? statusBarNotification.getGroupKey() : "",
                 (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0,
                 progress,
                 matchesInterruptionFilter,
@@ -92,15 +90,13 @@ final class DesktopNotificationMapper {
     }
 
     static boolean includeNotification(String ownPackage, String sourcePackage, String channelId) {
-        // Script, terminal and Linux application messages are user content, unlike the runtime's status.
+        // Script and terminal messages are user content, unlike the runtime's status notification.
         return !ownPackage.equals(sourcePackage) || UserInteractions.CHANNEL.equals(channelId)
                 || TerminalNotifications.CHANNEL.equals(channelId) || linuxChannel(channelId);
     }
 
-    /** The Linux application that posted one of MagicDesk's Linux notifications, else empty. */
-    static String linuxApplication(String ownPackage, String sourcePackage, String channelId, String app) {
-        if (!ownPackage.equals(sourcePackage) || !linuxChannel(channelId) || app == null) return "";
-        return preview(60, app);
+    static String linuxApplication(String ownPackage, String packageName, String channel, String label) {
+        return ownPackage.equals(packageName) && linuxChannel(channel) && label != null ? preview(60, label) : "";
     }
 
     private static boolean linuxChannel(String channelId) {

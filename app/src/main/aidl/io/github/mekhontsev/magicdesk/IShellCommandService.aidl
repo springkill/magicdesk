@@ -559,7 +559,7 @@ interface IShellCommandService {
     void applyDisplayDensity(int displayId, int dpi) = 162;
     FrameworkTaskInventory readTaskInventory(int displayId) = 163;
     @nullable FrameworkTaskSnapshot findLiveTask(int displayId, int taskId) = 164;
-    Bundle readSystemControls(int displayId) = 165;
+    Bundle readSystemControls(int displayId) = 180;
     void setSystemControl(String toggle, boolean enabled) = 166;
     void setDisplayBrightness(int displayId, float brightness) = 167;
     void restoreDesktopWindows(int displayId, in int[] taskIds, in Rect[] bounds) = 173;
@@ -568,4 +568,5 @@ interface IShellCommandService {
     List<Bundle> readBluetoothDevices() = 177;
     boolean setBluetoothDeviceConnected(String address, boolean connected) = 178;
     void setPhoneTrayVisible(ITaskObserverCallback callback, int displayId, boolean visible) = 179;
+    int readPhoneDensityOverride(@nullable String stored) = 165;
 }

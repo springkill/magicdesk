@@ -104,11 +104,11 @@ static void send_removed(MdTray *tray, MdTrayItem *item) {
 }
 
 static void emit(MdTray *tray, const char *member, const char *service) {
-    if (!tray->bus) return;
+    if (!tray->service.bus) return;
     DBusMessage *signal = dbus_message_new_signal(PATH, INTERFACE, member);
     if (!signal) return;
     if (!service || dbus_message_append_args(signal, DBUS_TYPE_STRING, &service, DBUS_TYPE_INVALID))
-        dbus_connection_send(tray->bus, signal, NULL);
+        dbus_connection_send(tray->service.bus, signal, NULL);
     dbus_message_unref(signal);
 }
 
@@ -123,7 +123,7 @@ static void set_menu(MdTrayItem *item, const char *menu) {
     if (same(item->menu, menu)) return;
     cancel(&item->layout);
     item->layout_again = 0;
-    if (item->menu_match && item->tray->bus) dbus_bus_remove_match(item->tray->bus, item->menu_match, NULL);
+    if (item->menu_match && item->tray->service.bus) dbus_bus_remove_match(item->tray->service.bus, item->menu_match, NULL);
     free(item->menu); free(item->menu_match);
     item->menu = copy(menu); item->menu_match = NULL;
     if (!item->menu) return;
@@ -132,15 +132,15 @@ static void set_menu(MdTrayItem *item, const char *menu) {
             item->owner, item->menu);
     /* Without a reply: the worker never blocks on the bus. */
     if (length > 0 && (size_t)length < sizeof(rule) && (item->menu_match = strdup(rule)))
-        dbus_bus_add_match(item->tray->bus, item->menu_match, NULL);
+        dbus_bus_add_match(item->tray->service.bus, item->menu_match, NULL);
 }
 
 static void free_item(MdTrayItem *item) {
     cancel(&item->properties);
     cancel(&item->layout);
-    if (item->tray->bus) {
-        if (item->match) dbus_bus_remove_match(item->tray->bus, item->match, NULL);
-        if (item->menu_match) dbus_bus_remove_match(item->tray->bus, item->menu_match, NULL);
+    if (item->tray->service.bus) {
+        if (item->match) dbus_bus_remove_match(item->tray->service.bus, item->match, NULL);
+        if (item->menu_match) dbus_bus_remove_match(item->tray->service.bus, item->menu_match, NULL);
     }
     free(item->service); free(item->name); free(item->owner); free(item->path); free(item->match);
     free(item->menu); free(item->menu_match); free(item->icon_name); free(item->png);
@@ -423,11 +423,11 @@ static void properties_ready(DBusPendingCall *pending, void *data);
 
 static void start_properties(MdTrayItem *item) {
     item->properties_again = 0;
-    DBusMessage *call = dbus_message_new_method_call(item->name, item->path, DBUS_INTERFACE_PROPERTIES, "GetAll");
+    DBusMessage *call = dbus_message_new_method_call(item->owner, item->path, DBUS_INTERFACE_PROPERTIES, "GetAll");
     const char *interface = ITEM_INTERFACE;
     /* EVENT_WAIT: the item's reply; its owner's disconnection ends the call. */
     if (call && dbus_message_append_args(call, DBUS_TYPE_STRING, &interface, DBUS_TYPE_INVALID)
-            && dbus_connection_send_with_reply(item->tray->bus, call, &item->properties, DBUS_TIMEOUT_INFINITE)
+            && dbus_connection_send_with_reply(item->tray->service.bus, call, &item->properties, DBUS_TIMEOUT_INFINITE)
             && item->properties && !dbus_pending_call_set_notify(item->properties, properties_ready, item, NULL))
         cancel(&item->properties);
     if (call) dbus_message_unref(call);
@@ -555,11 +555,11 @@ static void start_layout(MdTrayItem *item) {
             "children-display"};
     const char **list = (const char **)names;
     dbus_int32_t parent = 0, depth = -1;
-    DBusMessage *call = dbus_message_new_method_call(item->name, item->menu, MENU_INTERFACE, "GetLayout");
+    DBusMessage *call = dbus_message_new_method_call(item->owner, item->menu, MENU_INTERFACE, "GetLayout");
     /* EVENT_WAIT: the menu's reply; its owner's disconnection ends the call. */
     if (call && dbus_message_append_args(call, DBUS_TYPE_INT32, &parent, DBUS_TYPE_INT32, &depth,
                 DBUS_TYPE_ARRAY, DBUS_TYPE_STRING, &list, (int)(sizeof(names) / sizeof(*names)), DBUS_TYPE_INVALID)
-            && dbus_connection_send_with_reply(item->tray->bus, call, &item->layout, DBUS_TIMEOUT_INFINITE)
+            && dbus_connection_send_with_reply(item->tray->service.bus, call, &item->layout, DBUS_TIMEOUT_INFINITE)
             && item->layout && !dbus_pending_call_set_notify(item->layout, layout_ready, item, NULL))
         cancel(&item->layout);
     if (call) dbus_message_unref(call);
@@ -587,13 +587,13 @@ static void fetch_layout(MdTrayItem *item) {
 static void call_item(MdTrayItem *item, const char *path, const char *interface, const char *member,
         int first, ...) {
     va_list args;
-    DBusMessage *call = dbus_message_new_method_call(item->name, path, interface, member);
+    DBusMessage *call = dbus_message_new_method_call(item->owner, path, interface, member);
     if (!call) return;
     va_start(args, first);
     dbus_bool_t ok = dbus_message_append_args_valist(call, first, args);
     va_end(args);
     dbus_message_set_no_reply(call, TRUE);
-    if (ok) dbus_connection_send(item->tray->bus, call, NULL);
+    if (ok) dbus_connection_send(item->tray->service.bus, call, NULL);
     dbus_message_unref(call);
 }
 
@@ -603,7 +603,7 @@ static MdTrayItem *find(MdTray *tray, uint32_t id) {
 }
 
 void md_tray_action(MdTray *tray, uint32_t id, unsigned action) {
-    MdTrayItem *item = tray->bus ? find(tray, id) : NULL;
+    MdTrayItem *item = tray->service.bus ? find(tray, id) : NULL;
     if (!item) return;
     dbus_int32_t x = 0, y = 0, delta = action == MD_TRAY_SCROLL_UP ? 120 : -120;
     const char *orientation = "vertical";
@@ -617,7 +617,7 @@ void md_tray_action(MdTray *tray, uint32_t id, unsigned action) {
 }
 
 void md_tray_menu_shown(MdTray *tray, uint32_t id) {
-    MdTrayItem *item = tray->bus ? find(tray, id) : NULL;
+    MdTrayItem *item = tray->service.bus ? find(tray, id) : NULL;
     if (!item || !item->menu) return;
     dbus_int32_t root = 0;
     /* Messages are handled in order: the layout read next includes what this populates. */
@@ -626,9 +626,9 @@ void md_tray_menu_shown(MdTray *tray, uint32_t id) {
 }
 
 void md_tray_menu_event(MdTray *tray, uint32_t id, int32_t entry) {
-    MdTrayItem *item = tray->bus ? find(tray, id) : NULL;
+    MdTrayItem *item = tray->service.bus ? find(tray, id) : NULL;
     if (!item || !item->menu) return;
-    DBusMessage *call = dbus_message_new_method_call(item->name, item->menu, MENU_INTERFACE, "Event");
+    DBusMessage *call = dbus_message_new_method_call(item->owner, item->menu, MENU_INTERFACE, "Event");
     if (!call) return;
     DBusMessageIter root, variant;
     const char *event = "clicked";
@@ -642,8 +642,25 @@ void md_tray_menu_event(MdTray *tray, uint32_t id, int32_t entry) {
             && dbus_message_iter_close_container(&root, &variant)
             && dbus_message_iter_append_basic(&root, DBUS_TYPE_UINT32, &timestamp);
     dbus_message_set_no_reply(call, TRUE);
-    if (ok) dbus_connection_send(tray->bus, call, NULL);
+    if (ok) dbus_connection_send(tray->service.bus, call, NULL);
     dbus_message_unref(call);
+}
+
+/* Bind actions and signals to one connection, even if a well-known alias changes owner. */
+static int unique_owner(DBusConnection *bus, const char *name, char owner[DBUS_MAXIMUM_NAME_LENGTH + 1]) {
+    DBusMessage *call = dbus_message_new_method_call(DBUS_SERVICE_DBUS, DBUS_PATH_DBUS, DBUS_INTERFACE_DBUS, "GetNameOwner");
+    DBusMessage *reply = NULL;
+    const char *unique = NULL;
+    if (call && dbus_message_append_args(call, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID)) {
+        /* EVENT_WAIT: only the local bus daemon resolves names; expiry rejects this registration. */
+        reply = dbus_connection_send_with_reply_and_block(bus, call, 1000, NULL);
+    }
+    int ok = reply && dbus_message_get_args(reply, NULL, DBUS_TYPE_STRING, &unique, DBUS_TYPE_INVALID)
+            && unique[0] == ':' && strlen(unique) <= DBUS_MAXIMUM_NAME_LENGTH;
+    if (ok) strcpy(owner, unique);
+    if (reply) dbus_message_unref(reply);
+    if (call) dbus_message_unref(call);
+    return ok;
 }
 
 static DBusMessage *register_item(MdTray *tray, DBusMessage *request) {
@@ -655,7 +672,13 @@ static DBusMessage *register_item(MdTray *tray, DBusMessage *request) {
     const char *name = by_path ? sender : service, *path = by_path ? service : ITEM_PATH;
     if (by_path ? !dbus_validate_path(path, NULL) : !dbus_validate_bus_name(name, NULL))
         return dbus_message_new_error(request, DBUS_ERROR_INVALID_ARGS, "Invalid status notifier item");
-    const char *owner = name[0] == ':' ? name : sender;
+    char resolved[DBUS_MAXIMUM_NAME_LENGTH + 1];
+    const char *owner = name;
+    if (!by_path && strcmp(name, sender)) {
+        if (!unique_owner(tray->service.bus, name, resolved))
+            return dbus_message_new_error(request, DBUS_ERROR_NAME_HAS_NO_OWNER, "Status notifier item owner unavailable");
+        owner = resolved;
+    }
     unsigned free_slot = MD_TRAY_ITEMS;
     for (unsigned i = 0; i < MD_TRAY_ITEMS; i++) {
         MdTrayItem *item = tray->items[i];
@@ -685,7 +708,7 @@ static DBusMessage *register_item(MdTray *tray, DBusMessage *request) {
     if (!++tray->next) tray->next = 1;
     item->id = tray->next;
     tray->items[free_slot] = item;
-    dbus_bus_add_match(tray->bus, item->match, NULL);
+    dbus_bus_add_match(tray->service.bus, item->match, NULL);
     fetch_properties(item);
     emit(tray, "StatusNotifierItemRegistered", item->service);
     return dbus_message_new_method_return(request);
@@ -781,24 +804,17 @@ static DBusHandlerResult method(DBusConnection *bus, DBusMessage *request, void 
 static DBusHandlerResult signal_filter(DBusConnection *bus, DBusMessage *message, void *data) {
     (void)bus;
     MdTray *tray = data;
-    if (!tray->bus || dbus_message_get_type(message) != DBUS_MESSAGE_TYPE_SIGNAL)
+    if (!tray->service.bus || dbus_message_get_type(message) != DBUS_MESSAGE_TYPE_SIGNAL)
         return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
     const char *sender = dbus_message_get_sender(message), *path = dbus_message_get_path(message);
-    if (dbus_message_is_signal(message, DBUS_INTERFACE_DBUS, "NameOwnerChanged")) {
+    if (dbus_message_has_sender(message, DBUS_SERVICE_DBUS) && dbus_message_is_signal(message, DBUS_INTERFACE_DBUS, "NameOwnerChanged")) {
         const char *name, *old, *next;
         if (dbus_message_get_args(message, NULL, DBUS_TYPE_STRING, &name, DBUS_TYPE_STRING, &old,
-                DBUS_TYPE_STRING, &next, DBUS_TYPE_INVALID) && !*next)
+                DBUS_TYPE_STRING, &next, DBUS_TYPE_INVALID) && *old)
             for (unsigned i = 0; i < MD_TRAY_ITEMS; i++)
-                if (tray->items[i] && (!strcmp(tray->items[i]->owner, name) || !strcmp(tray->items[i]->name, name)))
+                if (tray->items[i] && !strcmp(tray->items[i]->owner, old)
+                        && (!strcmp(old, name) || !strcmp(tray->items[i]->name, name)))
                     remove_item(tray, i);
-    } else if (dbus_message_is_signal(message, DBUS_INTERFACE_DBUS, "NameLost")) {
-        const char *name;
-        /* A replacement watcher owns the tray now; its items no longer reach this host. */
-        if (dbus_message_get_args(message, NULL, DBUS_TYPE_STRING, &name, DBUS_TYPE_INVALID) && !strcmp(name, NAME)) {
-            for (unsigned i = 0; i < MD_TRAY_ITEMS; i++) if (tray->items[i]) remove_item(tray, i);
-            dbus_connection_unregister_object_path(tray->bus, PATH);
-            tray->bus = NULL;
-        }
     } else if (sender && path && dbus_message_has_interface(message, ITEM_INTERFACE)) {
         for (unsigned i = 0; i < MD_TRAY_ITEMS; i++)
             if (tray->items[i] && !strcmp(tray->items[i]->owner, sender) && !strcmp(tray->items[i]->path, path))
@@ -817,20 +833,12 @@ static DBusHandlerResult signal_filter(DBusConnection *bus, DBusMessage *message
 int md_tray_open(MdTray *tray, DBusConnection *bus, MdTraySend send, void *owner) {
     static const DBusObjectPathVTable table = {.message_function = method};
     *tray = (MdTray){.send = send, .owner = owner};
-    DBusError error = DBUS_ERROR_INIT;
-    /* The object exists before the name, so no request can arrive without its handler. */
-    if (!dbus_connection_try_register_object_path(bus, PATH, &table, tray, &error)) {
-        dbus_error_free(&error);
-        return -1;
+    if (!dbus_connection_add_filter(bus, signal_filter, tray, NULL)) return -1;
+    int result = md_service_claim(&tray->service, bus, NAME, PATH, &table, tray);
+    if (result != 1) {
+        dbus_connection_remove_filter(bus, signal_filter, tray);
+        return result;
     }
-    int result = dbus_bus_request_name(bus, NAME, DBUS_NAME_FLAG_DO_NOT_QUEUE | DBUS_NAME_FLAG_ALLOW_REPLACEMENT, &error);
-    dbus_error_free(&error);
-    if (result != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER || !dbus_connection_add_filter(bus, signal_filter, tray, NULL)) {
-        if (result == DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER) dbus_bus_release_name(bus, NAME, NULL);
-        dbus_connection_unregister_object_path(bus, PATH);
-        return result < 0 || result == DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER ? -1 : 0;
-    }
-    tray->bus = bus;
     dbus_bus_add_match(bus, OWNER_CHANGES, NULL);
     /* Items that looked for a host before this one existed register again on this signal. */
     emit(tray, "StatusNotifierHostRegistered", NULL);
@@ -838,15 +846,15 @@ int md_tray_open(MdTray *tray, DBusConnection *bus, MdTraySend send, void *owner
 }
 
 void md_tray_close(MdTray *tray) {
-    DBusConnection *bus = tray->bus;
+    DBusConnection *bus = tray->service.bus;
     for (unsigned i = 0; i < MD_TRAY_ITEMS; i++) {
         if (!tray->items[i]) continue;
-        free_item(tray->items[i]);
-        tray->items[i] = NULL;
+        remove_item(tray, i);
     }
     if (bus) {
         dbus_connection_remove_filter(bus, signal_filter, tray);
-        dbus_connection_unregister_object_path(bus, PATH);
+        dbus_bus_remove_match(bus, OWNER_CHANGES, NULL);
+        md_service_drop(&tray->service);
     }
-    tray->bus = NULL;
+
 }

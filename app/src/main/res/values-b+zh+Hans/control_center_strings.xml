@@ -65,8 +65,5 @@
     <string name="control_collapsed">已收起</string>
     <string name="control_turn_on">打开%1$s</string>
     <string name="control_turn_off">关闭%1$s</string>
-    <string name="tray_show_hidden">显示隐藏的图标</string>
     <string name="tray_hidden_title">隐藏的图标</string>
-    <string name="tray_hide_icon">移到隐藏的图标</string>
-    <string name="tray_show_icon">显示在任务栏</string>
 </resources>

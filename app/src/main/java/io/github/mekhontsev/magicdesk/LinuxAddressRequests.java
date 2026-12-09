@@ -9,11 +9,12 @@ import android.util.Log;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
- * Opens web and mail addresses requested by a presented Linux session with Android's handler.
- * Each graphical session owns one instance. A session without a live window cannot open
- * Activities, mirroring Android's background-launch rule, and bursts are bounded.
+ * Opens web and mail addresses that a presented Linux session requests through OpenURI with
+ * Android's handler. Each graphical session owns one instance. A session without a live window
+ * cannot open Activities, mirroring Android's background-launch rule, and bursts are bounded.
  */
 final class LinuxAddressRequests {
     private static final String TAG = "LinuxAddress";
@@ -30,21 +31,28 @@ final class LinuxAddressRequests {
         this.sessionName = sessionName;
     }
 
-    /** Main thread. {@code display} is the session's focused or latest live host, or -1. */
-    void open(final String value, final int display) {
+    /**
+     * Main thread. {@code display} is the session's focused or latest live host, or -1.
+     * {@code done} receives, once and on the main thread, whether Android dispatched the
+     * address; the handler need not have finished loading it.
+     */
+    void open(final String value, final int display, final Consumer<Boolean> done) {
         final String address;
         try {
             address = normalize(value);
         } catch (IllegalArgumentException rejected) {
             Log.w(TAG, "Rejected address from " + sessionName + ": " + rejected.getMessage());
+            done.accept(false);
             return;
         }
         if (display < 0) {
-            Log.w(TAG, "Ignored address from " + sessionName + ": no window is shown");
+            Log.w(TAG, "Declined address from " + sessionName + ": no window is shown");
+            done.accept(false);
             return;
         }
         if (!burst.admit(SystemClock.elapsedRealtime())) {
-            Log.w(TAG, "Ignored address from " + sessionName + ": too many requests");
+            Log.w(TAG, "Declined address from " + sessionName + ": too many requests");
+            done.accept(false);
             return;
         }
         final Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(address))
@@ -56,6 +64,7 @@ final class LinuxAddressRequests {
                 display, result -> {
                     if (!result.success) Log.w(TAG, "Android could not open an address from "
                             + sessionName + ": " + result.message);
+                    done.accept(result.success);
                 });
     }
 
@@ -95,7 +104,8 @@ final class LinuxAddressRequests {
         final boolean mail = scheme.equals("mailto") && uri.isOpaque()
                 && !uri.getRawSchemeSpecificPart().isEmpty();
         if (!web && !mail) throw new IllegalArgumentException("unsupported address");
-        final String normalized = uri.toASCIIString();
+        // Android intent filters match schemes case-sensitively.
+        final String normalized = scheme + uri.toASCIIString().substring(scheme.length());
         if (normalized.length() > MAX_LENGTH) throw new IllegalArgumentException("invalid address length");
         return normalized;
     }

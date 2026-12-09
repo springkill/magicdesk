@@ -17,7 +17,6 @@ import java.util.concurrent.TimeoutException;
  * Recovery restores a journaled density without starting Desktop or acquiring privileges.
  */
 final class DesktopDisplayDensity {
-    private static final String WM = "/system/bin/wm";
     private static DesktopDisplayDensity sInstance;
     private final Context mContext;
     private final DesktopDensitySession mSession;
@@ -27,17 +26,18 @@ final class DesktopDisplayDensity {
         mContext = context.getApplicationContext();
         mSession = new DesktopDensitySession(new DesktopDensitySession.Access() {
             @Override public int read() throws IOException {
-                return DesktopDensitySession.overrideFromReport(
-                        ShellAccess.run(WM + " density -d " + Display.DEFAULT_DISPLAY));
+                final String stored = android.provider.Settings.Secure.getString(
+                        mContext.getContentResolver(), "display_density_forced");
+                return ShellAccess.readPhoneDensityOverride(stored);
             }
             @Override public void write(final int dpi) throws IOException {
-                ShellAccess.run(WM + " density " + (dpi == DesktopDensitySession.SYSTEM ? "reset" : Integer.toString(dpi))
-                        + " -d " + Display.DEFAULT_DISPLAY);
+                ShellAccess.applyDisplayDensity(Display.DEFAULT_DISPLAY, dpi);
             }
         }, new Journal(mContext));
     }
 
     static void initialize(final Context context) {
+        if (sInstance != null) return;
         sInstance = new DesktopDisplayDensity(context);
         ShellAccess.addStateListener(state -> {
             if (state.isReady()) refresh();
@@ -48,14 +48,14 @@ final class DesktopDisplayDensity {
     static void refresh() {
         final DesktopDisplayDensity owner = sInstance;
         if (owner == null) return;
-        TaskCommandQueue.execute(() -> owner.run(() -> owner.reconcile(false)));
+        TaskCommandQueue.execute(() -> owner.run(false));
     }
 
     /** Applies a choice from the Desktop density controls on the built-in screen. */
     static void requestChange() {
         final DesktopDisplayDensity owner = sInstance;
         if (owner == null) return;
-        TaskCommandQueue.execute(() -> owner.run(() -> owner.reconcile(true)));
+        TaskCommandQueue.execute(() -> owner.run(true));
     }
 
     /**
@@ -72,8 +72,14 @@ final class DesktopDisplayDensity {
         final CompletableFuture<Void> ready = new CompletableFuture<>();
         TaskCommandQueue.execute(() -> {
             if (ready.isCancelled()) return;
-            owner.run(() -> owner.reconcile(false));
-            ready.complete(null);
+            // Unlike a refresh, the caller depends on the result, so an unavailable shell
+            // fails here whenever the screen still needs a density change.
+            try {
+                owner.reconcileReporting(false);
+                ready.complete(null);
+            } catch (IOException | RuntimeException error) {
+                ready.completeExceptionally(error);
+            }
         });
         try {
             // EVENT_WAIT: serialized density reconciliation; timeout aborts the caller's step.
@@ -81,7 +87,9 @@ final class DesktopDisplayDensity {
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IOException("display-density synchronization interrupted", error);
-        } catch (ExecutionException | TimeoutException error) {
+        } catch (ExecutionException error) {
+            throw new IOException("display-density synchronization failed", error.getCause());
+        } catch (TimeoutException error) {
             throw new IOException("display-density synchronization did not complete", error);
         } finally {
             ready.cancel(false);
@@ -100,11 +108,17 @@ final class DesktopDisplayDensity {
 
     static String diagnostics() { return sInstance == null ? "idle" : sInstance.mStatus; }
 
-    private interface Operation { void run() throws IOException; }
-
-    private void run(final Operation operation) {
+    /** A background reconciliation; failures stay recorded and the next one retries. */
+    private void run(final boolean explicit) {
         if (!ShellAccess.isReady()) return;
-        try { operation.run(); }
+        try { reconcileReporting(explicit); }
+        catch (IOException | RuntimeException ignored) {
+            // Recorded by reconcileReporting; the shell-ready listener and the next refresh retry.
+        }
+    }
+
+    private void reconcileReporting(final boolean explicit) throws IOException {
+        try { reconcile(explicit); }
         catch (IOException | RuntimeException error) {
             final String status = "error=" + ShellAccess.usefulMessage(error);
             if (!status.equals(mStatus)) {
@@ -112,6 +126,7 @@ final class DesktopDisplayDensity {
                         "Could not update the Desktop density of the built-in display", status, error);
             }
             mStatus = status;
+            throw error;
         }
     }
 
@@ -127,8 +142,9 @@ final class DesktopDisplayDensity {
             try {
                 final int previous = mPreferences.getInt("previous", -1);
                 final int applied = mPreferences.getInt("applied", -1);
-                if (previous < 0 || applied <= 0) throw new IOException("Invalid display-density recovery record");
-                return new DesktopDensitySession.Override(previous, applied);
+                final int from = mPreferences.getInt("from", previous);
+                if (previous < 0 || applied <= 0 || from < 0) throw new IOException("Invalid display-density recovery record");
+                return new DesktopDensitySession.Override(previous, applied, from);
             } catch (ClassCastException error) {
                 throw new IOException("Invalid display-density recovery record", error);
             }
@@ -139,6 +155,7 @@ final class DesktopDisplayDensity {
             final SharedPreferences.Editor editor = mPreferences.edit().clear();
             if (value != null) {
                 editor.putInt("previous", value.previous()).putInt("applied", value.applied());
+                if (value.from() != value.previous()) editor.putInt("from", value.from());
             }
             if (!editor.commit()) throw new IOException("Could not persist display-density recovery record");
         }

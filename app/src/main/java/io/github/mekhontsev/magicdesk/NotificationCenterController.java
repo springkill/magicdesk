@@ -286,7 +286,7 @@ final class NotificationCenterController {
             final ImageButton clear = mUi.menuIconButton(R.drawable.ic_close, R.string.notification_group_clear);
             clear.setPadding(dp(9), dp(9), dp(9), dp(9));
             clear.setOnClickListener(view -> {
-                if (!DesktopNotificationListenerService.dismissNotifications(clearable)) {
+                if (!DesktopNotificationListenerService.dismissNotifications(group.entries())) {
                     mActivity.setErrorStatus("NOTIFICATIONS-002",
                             mActivity.getString(R.string.status_notifications_unavailable));
                 }

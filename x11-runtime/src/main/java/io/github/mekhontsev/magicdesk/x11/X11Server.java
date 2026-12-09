@@ -1,5 +1,7 @@
 package io.github.mekhontsev.magicdesk.x11;
 
+import io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu;
+import io.github.mekhontsev.magicdesk.hosted.HostedTrayItem;
 import android.app.BroadcastOptions;
 import android.content.Context;
 import android.content.Intent;
@@ -13,8 +15,6 @@ import io.github.mekhontsev.magicdesk.hosted.HostedAppearanceBridge;
 import io.github.mekhontsev.magicdesk.hosted.HostedNotification;
 import io.github.mekhontsev.magicdesk.hosted.HostedProcessContext;
 import io.github.mekhontsev.magicdesk.hosted.HostedServerLifecycle;
-import io.github.mekhontsev.magicdesk.hosted.HostedTrayItem;
-import io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu;
 
 /** Isolated app_process under the selected executor UID, never the host's privileged service. */
 public final class X11Server extends IX11Server.Stub {
@@ -95,6 +95,16 @@ public final class X11Server extends IX11Server.Stub {
         }
     }
 
+    @Override public void acceptAppearance(ParcelFileDescriptor socket) {
+        try { lifecycle.checkReady(Binder.getCallingUid()); }
+        catch (RuntimeException error) {
+            io.github.mekhontsev.magicdesk.hosted.HostedSocketAdmission.discard(socket);
+            throw error;
+        }
+        if (appearance == null) io.github.mekhontsev.magicdesk.hosted.HostedSocketAdmission.discard(socket);
+        else appearance.offer(socket);
+    }
+
     @Override public void acceptGuestFiles(ParcelFileDescriptor socket) {
         try { lifecycle.checkReady(Binder.getCallingUid()); files.acceptGuest(socket); }
         catch (RuntimeException error) { io.github.mekhontsev.magicdesk.hosted.HostedSocketAdmission.discard(socket); throw error; }
@@ -130,22 +140,28 @@ public final class X11Server extends IX11Server.Stub {
         lifecycle.checkReady(Binder.getCallingUid());
         if (appearance != null) appearance.trayAction(peer, id, action);
     }
-
     @Override public void trayMenuShown(int peer, int id) {
         lifecycle.checkReady(Binder.getCallingUid());
         if (appearance != null) appearance.trayMenuShown(peer, id);
     }
-
     @Override public void trayMenuEvent(int peer, int id, int entry) {
         lifecycle.checkReady(Binder.getCallingUid());
         if (appearance != null) appearance.trayMenuEvent(peer, id, entry);
+    }
+    @Override public void uriOpened(int peer, int request, boolean opened) {
+        lifecycle.checkReady(Binder.getCallingUid());
+        if (appearance != null) appearance.uriOpened(peer, request, opened);
     }
 
     private interface OwnerCall { void run(IX11Owner owner) throws RemoteException; }
 
     /** Settings helper requests, forwarded to the retaining host, which validates them again. */
     private final class LinuxRequests implements HostedAppearanceBridge.Requests {
-        @Override public void openUri(String uri) { forward(owner -> owner.openUri(uri)); }
+        @Override public void openUri(int peer, int request, String uri) {
+            // Without a retaining host, nothing can dispatch the address.
+            if (!forward(owner -> owner.openUri(peer, request, uri)) && appearance != null)
+                appearance.uriOpened(peer, request, false);
+        }
         @Override public void postNotification(int peer, HostedNotification notification) {
             forward(owner -> owner.postNotification(peer, notification.id(), notification.urgency(),
                     notification.flags(), notification.timeout(), notification.app(), notification.summary(),
@@ -154,7 +170,6 @@ public final class X11Server extends IX11Server.Stub {
         @Override public void withdrawNotification(int peer, int id) {
             forward(owner -> owner.withdrawNotification(peer, id));
         }
-        @Override public void peerClosed(int peer) { forward(owner -> owner.notificationPeerClosed(peer)); }
         @Override public void trayItem(int peer, HostedTrayItem item) {
             byte[] payload = item.encode();
             forward(owner -> owner.trayItem(peer, payload));
@@ -164,14 +179,16 @@ public final class X11Server extends IX11Server.Stub {
             byte[] payload = menu.encode();
             forward(owner -> owner.trayMenu(peer, payload));
         }
+        @Override public void trayPeerClosed(int peer) { forward(owner -> owner.trayPeerClosed(peer)); }
+        @Override public void peerClosed(int peer) { forward(owner -> owner.notificationPeerClosed(peer)); }
     }
 
-    private void forward(OwnerCall call) {
+    private boolean forward(OwnerCall call) {
         IX11Owner current;
         synchronized (this) { current = owner; }
-        if (current == null || !lifecycle.isReady()) return;
-        try { call.run(current); }
-        catch (RemoteException ended) { requestStop(); }
+        if (current == null || !lifecycle.isReady()) return false;
+        try { call.run(current); return true; }
+        catch (RemoteException ended) { requestStop(); return false; }
     }
 
     // Called once at ddxReady, after display allocation and input initialization.

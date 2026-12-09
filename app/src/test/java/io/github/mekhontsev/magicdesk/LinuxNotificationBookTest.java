@@ -45,7 +45,7 @@ public final class LinuxNotificationBookTest {
     private List<String> drain() {
         List<String> posts = new ArrayList<>();
         for (Key key = book.next(); key != null; key = book.next()) {
-            book.entry(key).revision = book.nextRevision();
+            book.entry(key).published(book.nextRevision());
             posts.add(name(key));
         }
         return posts;
@@ -98,7 +98,10 @@ public final class LinuxNotificationBookTest {
         drain();
         long first = book.entry(key).revision;
         post("a", 1, 1);
+        assertNull(book.choose(key, first, null));
+        assertFalse(book.dismissed(key, first));
         drain();
+        assertNull(book.choose(key, first, null));
         assertFalse(book.dismissed(key, first));
         assertFalse(book.dismissed(new Key("a", 1, 2), 0));
         assertEquals(List.of(), effects);
@@ -113,18 +116,18 @@ public final class LinuxNotificationBookTest {
         Key withDefault = post("a", 1, notification(2, HostedNotification.DEFAULT_ACTION));
         Key resident = post("b", 1, notification(3, HostedNotification.RESIDENT, "snooze", "Snooze"));
         drain();
-        assertSame(book.entry(plain), book.choose(plain, null));
+        assertSame(book.entry(plain), book.choose(plain, 1, null));
         assertEquals(List.of("forget a/1/1 shown", "owner-a closed a/1/1 2"), effects);
         effects.clear();
-        book.choose(withDefault, null);
+        book.choose(withDefault, 2, null);
         assertEquals(List.of("owner-a action a/1/2 default", "forget a/1/2 shown", "owner-a closed a/1/2 2"), effects);
         effects.clear();
         Entry<String> kept = book.entry(resident);
-        assertSame(kept, book.choose(resident, "snooze"));
-        assertSame(kept, book.choose(resident, "missing"));
-        assertSame(kept, book.choose(resident, null));
+        assertSame(kept, book.choose(resident, 3, "snooze"));
+        assertSame(kept, book.choose(resident, 3, "missing"));
+        assertSame(kept, book.choose(resident, 3, null));
         assertEquals(List.of("owner-b action b/1/3 snooze"), effects);
-        assertNull(book.choose(plain, "reply"));
+        assertNull(book.choose(plain, 1, "reply"));
     }
 
     @Test public void expiryClosesOnlyShownNotifications() {

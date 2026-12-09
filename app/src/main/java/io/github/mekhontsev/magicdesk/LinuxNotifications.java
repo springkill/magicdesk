@@ -62,7 +62,7 @@ final class LinuxNotifications {
             });
     private static final Runnable FLUSH = LinuxNotifications::flush;
     private static long nextPost;
-    private static boolean flushScheduled, staleCleared;
+    private static boolean flushScheduled, staleCleared, channelsCreated;
 
     /** The session's route back to its settings helpers. */
     interface Replies {
@@ -156,7 +156,6 @@ final class LinuxNotifications {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
         clearStale(manager);
-        ensureChannels(context);
         HostedNotification notification = entry.notification;
         long revision = BOOK.nextRevision();
         String app = notification.app().isBlank() ? name : notification.app();
@@ -180,8 +179,12 @@ final class LinuxNotifications {
                     open(key, revision, notification.keys().get(index))).build());
         builder.getExtras().putString(EXTRA_APP, app);
         try {
+            if (!channelsCreated) {
+                ensureChannels(context, manager);
+                channelsCreated = true;
+            }
             manager.notify(tag(key), key.id(), builder.build());
-            entry.revision = revision;
+            entry.published(revision);
         } catch (RuntimeException rejected) {
             Log.w(TAG, "Android rejected a notification from " + name, rejected);
         }
@@ -218,9 +221,7 @@ final class LinuxNotifications {
         }
     }
 
-    static void ensureChannels(Context context) {
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager == null) return;
+    private static void ensureChannels(Context context, NotificationManager manager) {
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,
                 context.getString(R.string.linux_notifications), NotificationManager.IMPORTANCE_HIGH));
         manager.createNotificationChannel(new NotificationChannel(QUIET_CHANNEL,
@@ -239,9 +240,9 @@ final class LinuxNotifications {
      */
     static boolean open(Activity activity, Intent intent, Runnable done) {
         Key key = key(intent);
-        Entry<LinuxNotifications> entry = key == null ? null : BOOK.choose(key, intent.getStringExtra(EXTRA_KEY));
+        Entry<LinuxNotifications> entry = key == null ? null : BOOK.choose(key, intent.getLongExtra(EXTRA_REVISION, -1), intent.getStringExtra(EXTRA_KEY));
         if (entry == null) {
-            cancel(activity, intent);
+            if (key == null || BOOK.entry(key) == null) cancel(activity, intent);
             return false;
         }
         entry.owner.focus(done);

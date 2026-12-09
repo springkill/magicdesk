@@ -21,6 +21,11 @@ final class LinuxNotificationBook<O> {
         HostedNotification notification;
         /** Of the latest Android post; 0 until the first and after Android removed it. */
         long revision;
+        HostedNotification displayed;
+        void published(long revision) { this.revision = revision; displayed = notification; }
+        boolean accepts(long revision) {
+            return revision > 0 && this.revision == revision && displayed == notification;
+        }
         Runnable expiry;
         Entry(O owner) { this.owner = owner; }
     }
@@ -110,7 +115,7 @@ final class LinuxNotificationBook<O> {
     /** Dismissed in Android: only the notification's latest post can close it. */
     boolean dismissed(Key key, long revision) {
         Entry<O> entry = shown.get(key);
-        if (entry == null || entry.revision != revision) return false;
+        if (entry == null || !entry.accepts(revision)) return false;
         entry.revision = 0;
         forget(key);
         effects.closed(entry, key, HostedNotification.DISMISSED);
@@ -121,9 +126,9 @@ final class LinuxNotificationBook<O> {
      * The notification ({@code button} null) or one of its buttons was chosen. Reports the
      * action, then the closure unless the notification is resident. Null when it no longer exists.
      */
-    Entry<O> choose(Key key, String button) {
+    Entry<O> choose(Key key, long revision, String button) {
         Entry<O> entry = shown.get(key);
-        if (entry == null) return null;
+        if (entry == null || !entry.accepts(revision)) return null;
         HostedNotification notification = entry.notification;
         String action = button != null ? (notification.keys().contains(button) ? button : null)
                 : notification.has(HostedNotification.DEFAULT_ACTION) ? HostedNotification.DEFAULT_KEY : null;

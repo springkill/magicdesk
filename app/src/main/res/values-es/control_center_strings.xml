@@ -65,8 +65,5 @@
     <string name="control_collapsed">Contraído</string>
     <string name="control_turn_on">Activar %1$s</string>
     <string name="control_turn_off">Desactivar %1$s</string>
-    <string name="tray_show_hidden">Mostrar iconos ocultos</string>
     <string name="tray_hidden_title">Iconos ocultos</string>
-    <string name="tray_hide_icon">Mover a iconos ocultos</string>
-    <string name="tray_show_icon">Mostrar en la barra de tareas</string>
 </resources>

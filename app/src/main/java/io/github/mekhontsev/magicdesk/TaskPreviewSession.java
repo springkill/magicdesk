@@ -17,7 +17,7 @@ final class TaskPreviewSession<T> {
     private boolean mClosed;
 
     /** The tasks not yet requested in this presentation, in the given order. */
-    synchronized List<Integer> claim(final List<Integer> taskIds) {
+    synchronized List<Integer> claim(final Iterable<Integer> taskIds) {
         final List<Integer> claimed = new ArrayList<>();
         if (mClosed) {
             return claimed;

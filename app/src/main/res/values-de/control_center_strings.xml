@@ -65,8 +65,5 @@
     <string name="control_collapsed">Eingeklappt</string>
     <string name="control_turn_on">%1$s einschalten</string>
     <string name="control_turn_off">%1$s ausschalten</string>
-    <string name="tray_show_hidden">Ausgeblendete Symbole anzeigen</string>
     <string name="tray_hidden_title">Ausgeblendete Symbole</string>
-    <string name="tray_hide_icon">Zu ausgeblendeten Symbolen verschieben</string>
-    <string name="tray_show_icon">In der Taskleiste anzeigen</string>
 </resources>

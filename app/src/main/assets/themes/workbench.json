@@ -36,7 +36,7 @@
         { "type": "clock" }
       ]
     }],
-    "start": { "sections": ["recent", "android", "magicdesk", "termux", "linux"], "presentation": "list", "tileWidthDp": 100, "iconSizeDp": 32 }
+    "start": { "sections": ["android", "magicdesk", "termux", "linux", "shortcuts", "running", "recent", "tools"], "presentation": "list", "tileWidthDp": 100, "iconSizeDp": 32 }
   },
   "windowFrame": { "titleHeightDp": 32, "borderDp": 6, "radiusDp": 0, "title": "start", "controls": "end", "active": { "fill": "surface", "content": "text" }, "inactive": { "fill": "panel", "content": "muted" } },
   "feedback": { "normal": "transparent", "hover": "surface", "pressed": "hover", "selected": "surface", "focused": "hover", "disabled": "transparent", "outline": "accent" },

@@ -1,12 +1,12 @@
 package io.github.mekhontsev.magicdesk.wayland;
+import io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu;
+import io.github.mekhontsev.magicdesk.hosted.HostedTrayItem;
 import io.github.mekhontsev.magicdesk.hosted.FramePresentation;
 import io.github.mekhontsev.magicdesk.hosted.HostedFrame;
 import io.github.mekhontsev.magicdesk.hosted.HostedFramePresenter;
 import io.github.mekhontsev.magicdesk.hosted.HostedNotification;
 import io.github.mekhontsev.magicdesk.hosted.HostedServerAttachment;
 import io.github.mekhontsev.magicdesk.hosted.HostedTouchPhase;
-import io.github.mekhontsev.magicdesk.hosted.HostedTrayItem;
-import io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu;
 import io.github.mekhontsev.magicdesk.hosted.HostedWindowConstraints;
 import io.github.mekhontsev.magicdesk.hosted.HostedWindowGesture;
 
@@ -42,20 +42,21 @@ public final class WaylandSession implements AutoCloseable {
         default void contentOffer(WaylandDataExchange.Offer offer) { }
         default void dragEvent(long output, long offer, boolean finished, boolean accepted) { }
         default void cursor(long output, android.graphics.Bitmap image, int hotspotX, int hotspotY, boolean hidden) { }
-        /** An address the Linux session asked Android to open; the listener validates it. */
-        default void openUri(String uri) { }
+        /**
+         * An OpenURI address from a settings helper. {@code opened} receives, once, whether
+         * Android dispatched it; a listener that cannot open addresses declines.
+         */
+        default void openUri(String uri, java.util.function.Consumer<Boolean> opened) { opened.accept(false); }
         /** A desktop notification from settings helper {@code peer}. */
         default void postNotification(int peer, HostedNotification notification) { }
         /** The application closed its notification. */
         default void withdrawNotification(int peer, int id) { }
-        /** The helper ended; its notifications and tray icons can no longer report actions. */
-        default void notificationPeerClosed(int peer) { }
-        /** A tray icon from settings helper {@code peer}, added or changed. */
+        /** The helper ended; its notifications can no longer report actions. */
         default void trayItem(int peer, HostedTrayItem item) { }
-        /** The application removed its tray icon. */
         default void trayRemoved(int peer, int id) { }
-        /** A tray icon's menu, as the application last laid it out. */
         default void trayMenu(int peer, HostedTrayMenu menu) { }
+        default void trayPeerClosed(int peer) { }
+        default void notificationPeerClosed(int peer) { }
     }
     public interface ShellListener {
         void changed();
@@ -72,6 +73,9 @@ public final class WaylandSession implements AutoCloseable {
     }
     public void acceptGuestFiles(ParcelFileDescriptor socket) throws RemoteException {
         server.acceptGuestFiles(socket);
+    }
+    public void acceptAppearance(ParcelFileDescriptor socket) throws RemoteException {
+        server.acceptAppearance(socket);
     }
 
     private final IWaylandServer server;
@@ -146,9 +150,12 @@ public final class WaylandSession implements AutoCloseable {
                 main.post(() -> { if (!closed.get() && !output.released.get()) listener.textInputChanged(id); });
             });
         }
-        @Override public void openUri(String uri) {
+        @Override public void openUri(int peer, int request, String uri) {
             checkCaller();
-            main.post(() -> { if (!closed.get()) listener.openUri(uri); });
+            // A closed session stops its server, whose helpers then answer their pending requests.
+            main.post(() -> {
+                if (!closed.get()) listener.openUri(uri, opened -> uriOpened(peer, request, opened));
+            });
         }
         @Override public void postNotification(int peer, int id, int urgency, int flags, int timeout, String app,
                 String summary, String body, String[] actions) {
@@ -159,10 +166,6 @@ public final class WaylandSession implements AutoCloseable {
         @Override public void withdrawNotification(int peer, int id) {
             checkCaller();
             main.post(() -> { if (!closed.get()) listener.withdrawNotification(peer, id); });
-        }
-        @Override public void notificationPeerClosed(int peer) {
-            checkCaller();
-            main.post(() -> { if (!closed.get()) listener.notificationPeerClosed(peer); });
         }
         @Override public void trayItem(int peer, byte[] payload) {
             checkCaller();
@@ -181,6 +184,14 @@ public final class WaylandSession implements AutoCloseable {
             try { menu = HostedTrayMenu.decode(payload); }
             catch (java.io.IOException invalid) { android.util.Log.w("LinuxTray", "Invalid Wayland tray menu", invalid); return; }
             main.post(() -> { if (!closed.get()) listener.trayMenu(peer, menu); });
+        }
+        @Override public void trayPeerClosed(int peer) {
+            checkCaller();
+            main.post(() -> { if (!closed.get()) listener.trayPeerClosed(peer); });
+        }
+        @Override public void notificationPeerClosed(int peer) {
+            checkCaller();
+            main.post(() -> { if (!closed.get()) listener.notificationPeerClosed(peer); });
         }
         @Override public void pointerCapture(long id, long serial) {
             checkCaller();
@@ -527,31 +538,29 @@ public final class WaylandSession implements AutoCloseable {
     /** Reports an invoked notification action to the helper that posted the notification. */
     public void notificationAction(int peer, int id, String key) {
         HostedNotification.requireActionKey(key);
-        notificationEvent(() -> server.notificationAction(peer, id, key));
+        helperEvent(() -> server.notificationAction(peer, id, key));
     }
 
     /** Reports a notification closed in Android, with a freedesktop closure reason. */
     public void notificationClosed(int peer, int id, int reason) {
-        notificationEvent(() -> server.notificationClosed(peer, id, reason));
+        helperEvent(() -> server.notificationClosed(peer, id, reason));
     }
 
-    /** Activates, scrolls or opens the context of a tray icon of the given helper. */
     public void trayAction(int peer, int id, int action) {
         if (!HostedTrayItem.validAction(action)) throw new IllegalArgumentException("Invalid tray action");
-        notificationEvent(() -> server.trayAction(peer, id, action));
+        helperEvent(() -> server.trayAction(peer, id, action));
     }
-
-    /** The tray icon's menu is about to show: a menu filled on demand refreshes. */
     public void trayMenuShown(int peer, int id) {
-        notificationEvent(() -> server.trayMenuShown(peer, id));
+        helperEvent(() -> server.trayMenuShown(peer, id));
     }
-
-    /** A chosen tray menu entry. */
     public void trayMenuEvent(int peer, int id, int entry) {
-        notificationEvent(() -> server.trayMenuEvent(peer, id, entry));
+        helperEvent(() -> server.trayMenuEvent(peer, id, entry));
+    }
+    private void uriOpened(int peer, int request, boolean opened) {
+        helperEvent(() -> server.uriOpened(peer, request, opened));
     }
 
-    private void notificationEvent(Command command) {
+    private void helperEvent(Command command) {
         handler.post(() -> {
             if (closed.get()) return;
             // The server's death ends the session; a lost event must not end it first.

@@ -65,8 +65,5 @@
     <string name="control_collapsed">折りたたみ</string>
     <string name="control_turn_on">%1$sをオン</string>
     <string name="control_turn_off">%1$sをオフ</string>
-    <string name="tray_show_hidden">隠れているアイコンを表示</string>
     <string name="tray_hidden_title">隠れているアイコン</string>
-    <string name="tray_hide_icon">隠れているアイコンに移動</string>
-    <string name="tray_show_icon">タスクバーに表示</string>
 </resources>

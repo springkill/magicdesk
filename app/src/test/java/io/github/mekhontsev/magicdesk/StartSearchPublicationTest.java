@@ -29,7 +29,7 @@ public final class StartSearchPublicationTest {
                     String query() { return query; }
                 }
                 interface Listener { void onResultsChanged(); }
-                int reads, renders, collected;
+                int reads, renders, collected, settingsReads;
                 boolean mReleased, mPrepared=true; int mMode; String mSearchQuery="";
                 Controls mLaunchControls=new Controls(RecentLaunchScope.DESKTOP);
                 List<StartMenuEntry> entries(int mode,boolean search){reads++;return List.of(new StartMenuEntry());}
@@ -49,16 +49,16 @@ public final class StartSearchPublicationTest {
                         collected+=entries.size();
                         for (var entry : entries) candidates.add(new StartSearchRanking.Result(entry));
                     }
-                    void collectSettings(List<StartSearchRanking.Result> candidates){}
+                    void collectSettings(List<StartSearchRanking.Result> candidates){settingsReads++;}
                     void collectActions(List<StartSearchRanking.Result> candidates){}
                 """ + RuntimeSourceFixture.methods("StartSearchController","update") + "}\n"
                 + RuntimeSourceFixture.methods("StartMenuContent","recentChanged","updateSearch") + """
                 public static void verify(){
                     var f=new Fixture(); f.mSearchQuery=" ";
                     f.recentChanged(RecentLaunchScope.DESKTOP);
-                    check(f.reads==0 && f.renders==1,"empty query rebuilt catalog");
+                    check(f.reads==0 && f.settingsReads==0 && f.renders==1,"empty query rebuilt catalog");
                     f.mSearchQuery="browser"; f.recentChanged(RecentLaunchScope.DESKTOP);
-                    check(f.reads==1 && f.collected==1 && f.renders==2,"query not read/rendered exactly once");
+                    check(f.reads==1 && f.settingsReads==1 && f.collected==1 && f.renders==2,"query not read/rendered exactly once");
                 }
                 """);
     }

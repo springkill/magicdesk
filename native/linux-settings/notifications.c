@@ -157,28 +157,15 @@ int md_notifications_open(MdNotifications *notifications, DBusConnection *bus,
         MdNotify notify, MdNotifyClose close, void *owner) {
     static const DBusObjectPathVTable table = {.message_function = message};
     *notifications = (MdNotifications){.notify = notify, .close = close, .owner = owner};
-    DBusError error = DBUS_ERROR_INIT;
-    /* The object exists before the name, so no request can arrive without its handler. */
-    if (!dbus_connection_try_register_object_path(bus, PATH, &table, notifications, &error)) {
-        dbus_error_free(&error);
-        return -1;
-    }
-    int result = dbus_bus_request_name(bus, NAME, DBUS_NAME_FLAG_DO_NOT_QUEUE | DBUS_NAME_FLAG_ALLOW_REPLACEMENT, &error);
-    dbus_error_free(&error);
-    if (result != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER) {
-        dbus_connection_unregister_object_path(bus, PATH);
-        return result < 0 ? -1 : 0;
-    }
-    notifications->bus = bus;
-    return 1;
+    return md_service_claim(&notifications->service, bus, NAME, PATH, &table, notifications);
 }
 
 static void emit(MdNotifications *notifications, const char *member, int type, const void *value, uint32_t id) {
-    if (!notifications->bus) return;
+    if (!notifications->service.bus) return;
     DBusMessage *signal = dbus_message_new_signal(PATH, INTERFACE, member);
     if (!signal) return;
     if (dbus_message_append_args(signal, DBUS_TYPE_UINT32, &id, type, value, DBUS_TYPE_INVALID))
-        dbus_connection_send(notifications->bus, signal, NULL);
+        dbus_connection_send(notifications->service.bus, signal, NULL);
     dbus_message_unref(signal);
 }
 

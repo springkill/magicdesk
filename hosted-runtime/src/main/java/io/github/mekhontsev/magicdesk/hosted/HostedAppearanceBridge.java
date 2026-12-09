@@ -1,11 +1,12 @@
 package io.github.mekhontsev.magicdesk.hosted;
 
 import android.net.LocalSocket;
+import android.os.ParcelFileDescriptor;
+import io.github.mekhontsev.magicdesk.ExecutorSocketChannel;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -13,9 +14,9 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 /**
  * Preferences for, and requests from, the Linux settings helpers in the executor namespace.
- * The server forwards addresses, notifications and tray icons to its host and returns the
- * host's notification and tray events; it does not open Android content or own guest
- * configuration.
+ * The server forwards notifications and OpenURI addresses to its host and returns the
+ * host's notification events and dispatch results; it does not open Android content itself
+ * or own guest configuration.
  *
  * <p>Both directions use frames of a kind byte, a big-endian 16-bit length and a payload
  * (see native/linux-settings/main.c).
@@ -23,26 +24,27 @@ import java.util.concurrent.LinkedBlockingQueue;
 public final class HostedAppearanceBridge implements Closeable {
     /** Requests of one helper, delivered in order on that helper's reader thread. */
     public interface Requests {
-        /** A web or mail address; the host validates it again. */
-        void openUri(String uri);
+        /**
+         * An OpenURI address from helper {@code peer}. The host validates it again and must
+         * answer through {@link #uriOpened} whether Android dispatched it.
+         */
+        void openUri(int peer, int request, String uri);
         void postNotification(int peer, HostedNotification notification);
         /** The application withdrew its notification. */
         void withdrawNotification(int peer, int id);
-        /** A tray icon was added or changed. */
         default void trayItem(int peer, HostedTrayItem item) { }
-        /** The application removed tray icon {@code id}. */
         default void trayRemoved(int peer, int id) { }
-        /** The current menu of a tray icon. */
         default void trayMenu(int peer, HostedTrayMenu menu) { }
-        /** The helper ended; its notifications and tray icons can no longer report events. Called last. */
+        default void trayPeerClosed(int peer) { }
+        /** The notification name or helper was lost; its notifications no longer receive actions. */
         default void peerClosed(int peer) { }
     }
 
     private static final int MAX_PEERS = 16;
     /** Helper to host. */
-    static final int OPEN_URI = 1, NOTIFY = 2, WITHDRAW = 3, TRAY_ITEM = 4, TRAY_REMOVED = 5, TRAY_MENU = 6;
+    static final int NOTIFY = 2, WITHDRAW = 3, NOTIFICATIONS_ENDED = 4, OPEN_URI = 5, TRAY_ITEM = 6, TRAY_REMOVED = 7, TRAY_MENU = 8;
     /** Host to helper. */
-    static final int SCHEME = 1, ACTION = 2, CLOSED = 3, TRAY_ACTION = 4, TRAY_MENU_SHOWN = 5, TRAY_MENU_EVENT = 6;
+    static final int SCHEME = 1, ACTION = 2, CLOSED = 3, URI_RESULT = 4, TRAY_ACTION = 5, TRAY_MENU_SHOWN = 6, TRAY_MENU_EVENT = 7;
     /** Matches the helper's MD_URI_LIMIT. */
     static final int MAX_URI_BYTES = 8192;
     /** Matches the helper's MD_NOTIFY_FRAME_BYTES. */
@@ -74,9 +76,11 @@ public final class HostedAppearanceBridge implements Closeable {
             throw new IllegalArgumentException("Invalid appearance authorization");
         token = secret.getBytes(StandardCharsets.US_ASCII);
         this.requests = java.util.Objects.requireNonNull(requests);
-        listener = new HostedUnixListener(endpoint);
-        try { new Thread(this::accept, "LinuxAppearance-admission").start(); }
-        catch (RuntimeException | Error failure) { listener.close(); throw failure; }
+        listener = endpoint.isEmpty() ? null : new HostedUnixListener(endpoint);
+        if (listener != null) {
+            try { new Thread(this::accept, "LinuxAppearance-admission").start(); }
+            catch (RuntimeException | Error failure) { listener.close(); throw failure; }
+        }
     }
 
     /**
@@ -84,44 +88,62 @@ public final class HostedAppearanceBridge implements Closeable {
      * connection after the requests before it; the host validates each request again.
      */
     static void readRequests(InputStream input, int peer, Requests requests) throws IOException {
+        readRequests(input, peer, requests, ignored -> { });
+    }
+
+    private static void readRequests(InputStream input, int peer, Requests requests,
+            java.util.function.IntConsumer deadline) throws IOException {
         for (;;) {
+            deadline.accept(0);
             int kind = input.read();
             if (kind < 0) return;
+            deadline.accept(5000);
             int high = input.read(), low = input.read();
             if (high < 0 || low < 0) throw new IOException("Truncated Linux settings request");
             int length = high << 8 | low;
             int limit = switch (kind) {
-                case OPEN_URI -> MAX_URI_BYTES;
                 case NOTIFY -> MAX_NOTIFICATION_BYTES;
                 case WITHDRAW, TRAY_REMOVED -> 4;
                 case TRAY_ITEM -> HostedTrayItem.FRAME_BYTES;
                 case TRAY_MENU -> HostedTrayMenu.FRAME_BYTES;
+                case NOTIFICATIONS_ENDED -> 0;
+                case OPEN_URI -> 4 + MAX_URI_BYTES;
                 default -> throw new IOException("Unknown Linux settings request");
             };
-            if (length == 0 || length > limit) throw new IOException("Invalid Linux settings request length");
+            if ((length == 0 && limit != 0) || length > limit) throw new IOException("Invalid Linux settings request length");
             byte[] bytes = input.readNBytes(length);
             if (bytes.length != length) throw new IOException("Truncated Linux settings request");
             switch (kind) {
-                case OPEN_URI -> requests.openUri(text(bytes));
-                case NOTIFY -> requests.postNotification(peer, HostedNotification.decode(bytes));
+                case NOTIFICATIONS_ENDED -> requests.peerClosed(peer);
                 case TRAY_ITEM -> requests.trayItem(peer, HostedTrayItem.decode(bytes));
                 case TRAY_MENU -> requests.trayMenu(peer, HostedTrayMenu.decode(bytes));
+                case NOTIFY -> requests.postNotification(peer, HostedNotification.decode(bytes));
+                case OPEN_URI -> {
+                    if (length <= 4) throw new IOException("Invalid Linux settings address");
+                    requests.openUri(peer, identifier(bytes), address(bytes));
+                }
                 default -> {
                     if (length != 4) throw new IOException("Invalid Linux settings identifier");
-                    int id = ByteBuffer.wrap(bytes).getInt();
-                    if (id == 0) throw new IOException("Invalid Linux settings identifier");
-                    if (kind == WITHDRAW) requests.withdrawNotification(peer, id);
-                    else requests.trayRemoved(peer, id);
+                    if (kind == WITHDRAW) requests.withdrawNotification(peer, identifier(bytes));
+                    else requests.trayRemoved(peer, identifier(bytes));
                 }
             }
         }
     }
 
-    private static String text(byte[] bytes) throws IOException {
+    private static int identifier(byte[] bytes) throws IOException {
+        int id = ByteBuffer.wrap(bytes).getInt();
+        if (id == 0) throw new IOException("Invalid Linux settings identifier");
+        return id;
+    }
+
+    /** Strict UTF-8 without NUL after the identifier. */
+    private static String address(byte[] bytes) throws IOException {
+        for (int i = 4; i < bytes.length; i++) if (bytes[i] == 0) throw new IOException("Invalid Linux settings address");
         try {
-            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-        } catch (CharacterCodingException error) {
-            throw new IOException("Linux address is not UTF-8", error);
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes, 4, bytes.length - 4)).toString();
+        } catch (java.nio.charset.CharacterCodingException error) {
+            throw new IOException("Linux settings address is not UTF-8", error);
         }
     }
 
@@ -149,19 +171,9 @@ public final class HostedAppearanceBridge implements Closeable {
         return frame(CLOSED, ByteBuffer.allocate(5).putInt(id).put((byte) reason).array());
     }
 
-    static byte[] trayActionFrame(int id, int action) {
-        if (id == 0 || !HostedTrayItem.validAction(action)) throw new IllegalArgumentException("Invalid tray action");
-        return frame(TRAY_ACTION, ByteBuffer.allocate(5).putInt(id).put((byte) action).array());
-    }
-
-    static byte[] trayMenuShownFrame(int id) {
-        if (id == 0) throw new IllegalArgumentException("Invalid tray item");
-        return frame(TRAY_MENU_SHOWN, ByteBuffer.allocate(4).putInt(id).array());
-    }
-
-    static byte[] trayMenuEventFrame(int id, int entry) {
-        if (id == 0) throw new IllegalArgumentException("Invalid tray item");
-        return frame(TRAY_MENU_EVENT, ByteBuffer.allocate(8).putInt(id).putInt(entry).array());
+    static byte[] uriResultFrame(int request, boolean opened) {
+        if (request == 0) throw new IllegalArgumentException("Invalid OpenURI request");
+        return frame(URI_RESULT, ByteBuffer.allocate(5).putInt(request).put((byte) (opened ? 1 : 0)).array());
     }
 
     public synchronized void update(int value) {
@@ -183,19 +195,35 @@ public final class HostedAppearanceBridge implements Closeable {
         if (target != null) target.offer(closedFrame(id, reason));
     }
 
-    /** Activates, scrolls or opens the context of a tray icon of the given helper. */
+    /**
+     * Reports whether Android dispatched an OpenURI address of the given helper. The helper
+     * answers the portal request with success only when {@code opened} is true.
+     */
+    public synchronized void uriOpened(int peer, int request, boolean opened) {
+        Peer target = find(peer);
+        if (target != null) target.offer(uriResultFrame(request, opened));
+    }
+
+    static byte[] trayActionFrame(int id, int action) {
+        if (id == 0 || !HostedTrayItem.validAction(action)) throw new IllegalArgumentException("Invalid tray action");
+        return frame(TRAY_ACTION, ByteBuffer.allocate(5).putInt(id).put((byte) action).array());
+    }
+    static byte[] trayMenuShownFrame(int id) {
+        if (id == 0) throw new IllegalArgumentException("Invalid tray item");
+        return frame(TRAY_MENU_SHOWN, ByteBuffer.allocate(4).putInt(id).array());
+    }
+    static byte[] trayMenuEventFrame(int id, int entry) {
+        if (id == 0) throw new IllegalArgumentException("Invalid tray item");
+        return frame(TRAY_MENU_EVENT, ByteBuffer.allocate(8).putInt(id).putInt(entry).array());
+    }
     public synchronized void trayAction(int peer, int id, int action) {
         Peer target = find(peer);
         if (target != null) target.offer(trayActionFrame(id, action));
     }
-
-    /** The tray icon's menu is showing: a menu filled on demand refreshes. */
     public synchronized void trayMenuShown(int peer, int id) {
         Peer target = find(peer);
         if (target != null) target.offer(trayMenuShownFrame(id));
     }
-
-    /** A chosen tray menu entry. */
     public synchronized void trayMenuEvent(int peer, int id, int entry) {
         Peer target = find(peer);
         if (target != null) target.offer(trayMenuEventFrame(id, entry));
@@ -210,7 +238,10 @@ public final class HostedAppearanceBridge implements Closeable {
         try {
             while (!closed) {
                 LocalSocket candidate = listener.accept();
-                try { admit(candidate); }
+                try (candidate) {
+                    candidate.setSoTimeout(5000);
+                    admit(ParcelFileDescriptor.dup(candidate.getFileDescriptor()));
+                }
                 catch (IOException | RuntimeException error) {
                     if (!closed) android.util.Log.w("LinuxAppearance", "Settings peer unavailable", error);
                 }
@@ -220,28 +251,37 @@ public final class HostedAppearanceBridge implements Closeable {
         } finally { listener.close(); }
     }
 
-    private synchronized void admit(LocalSocket socket) throws IOException {
-        if (closed || peers.size() >= MAX_PEERS) { socket.close(); return; }
+    public void offer(ParcelFileDescriptor descriptor) {
+        if (listener != null) {
+            HostedSocketAdmission.discard(descriptor);
+            throw new IllegalStateException("Local admission owns this bridge");
+        }
+        try { admit(descriptor); }
+        catch (IOException error) { android.util.Log.w("LinuxAppearance", "Cannot admit settings peer", error); }
+    }
+
+    private synchronized void admit(ParcelFileDescriptor descriptor) throws IOException {
+        if (closed || peers.size() >= MAX_PEERS) { descriptor.close(); return; }
         Peer peer = null;
         try {
-            peer = new Peer(++nextPeer, socket);
+            peer = new Peer(++nextPeer, new ExecutorSocketChannel(descriptor));
             peers.add(peer);
             peer.scheme(scheme);
             peer.worker.start();
-        } catch (RuntimeException | Error failure) {
+        } catch (IOException | RuntimeException | Error failure) {
             peers.remove(peer);
-            try { socket.close(); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            if (peer != null) peer.stop(); else HostedSocketAdmission.discard(descriptor);
             throw failure;
         }
     }
 
     private final class Peer implements Runnable {
         final int number;
-        final LocalSocket socket;
+        final ExecutorSocketChannel socket;
         final LinkedBlockingQueue<byte[]> pending = new LinkedBlockingQueue<>(MAX_PENDING);
         final Thread worker = new Thread(this, "LinuxAppearance-peer");
         private boolean stopped;
-        Peer(int number, LocalSocket socket) { this.number = number; this.socket = socket; }
+        Peer(int number, ExecutorSocketChannel socket) { this.number = number; this.socket = socket; }
 
         /** Bridge lock held. Only the latest unsent color scheme matters. */
         void scheme(int value) {
@@ -260,25 +300,23 @@ public final class HostedAppearanceBridge implements Closeable {
         @Override public void run() {
             try {
                 // EVENT_WAIT: helper authorization and socket writes; expiry drops only this peer.
-                socket.setSoTimeout(5_000);
-                if (!MessageDigest.isEqual(token, socket.getInputStream().readNBytes(token.length))) return;
-                socket.setSoTimeout(0);
-                android.system.Os.setsockoptTimeval(socket.getFileDescriptor(), android.system.OsConstants.SOL_SOCKET,
-                        android.system.OsConstants.SO_SNDTIMEO, android.system.StructTimeval.fromMillis(5_000));
+                socket.readTimeout(5_000);
+                if (!MessageDigest.isEqual(token, socket.input.readNBytes(token.length))) return;
                 new Thread(() -> {
                     // EVENT_WAIT: helper requests or helper/bus closure; no periodic work.
-                    try { readRequests(socket.getInputStream(), number, requests); } catch (IOException ignored) { }
+                    try { readRequests(socket.input, number, requests, socket::readTimeout); } catch (IOException ignored) { }
                     finally {
                         stop();
                         // After the last request of this helper, on the same thread.
                         requests.peerClosed(number);
+                        requests.trayPeerClosed(number);
                     }
                 }, "LinuxAppearance-requests").start();
                 while (!closed) {
                     // EVENT_WAIT: a changed preference, notification event or session close; no periodic work.
-                    socket.getOutputStream().write(pending.take());
+                    socket.output.write(pending.take());
                 }
-            } catch (IOException | android.system.ErrnoException ignored) {
+            } catch (IOException ignored) {
                 // The Linux bus/helper can end independently of its retained graphical server.
             } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             finally {
@@ -291,16 +329,14 @@ public final class HostedAppearanceBridge implements Closeable {
             if (stopped) return;
             stopped = true;
             if (Thread.currentThread() != worker) worker.interrupt();
-            try { socket.shutdownInput(); } catch (IOException ignored) { }
-            try { socket.shutdownOutput(); } catch (IOException ignored) { }
-            try { socket.close(); } catch (IOException ignored) { }
+            socket.close();
         }
     }
 
     @Override public void close() {
         ArrayList<Peer> closing;
         synchronized (this) { if (closed) return; closed = true; closing = new ArrayList<>(peers); }
-        listener.close();
+        if (listener != null) listener.close();
         for (Peer peer : closing) peer.stop();
     }
 }

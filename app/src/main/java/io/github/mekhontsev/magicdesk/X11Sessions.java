@@ -1,5 +1,7 @@
 package io.github.mekhontsev.magicdesk;
 
+import io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu;
+import io.github.mekhontsev.magicdesk.hosted.HostedTrayItem;
 import android.content.Context;
 import android.os.Binder;
 import android.os.Bundle;
@@ -8,8 +10,6 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
 import io.github.mekhontsev.magicdesk.hosted.HostedNotification;
-import io.github.mekhontsev.magicdesk.hosted.HostedTrayItem;
-import io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu;
 import io.github.mekhontsev.magicdesk.x11.IX11Owner;
 import io.github.mekhontsev.magicdesk.x11.IX11Server;
 import io.github.mekhontsev.magicdesk.x11.X11Session;
@@ -182,12 +182,15 @@ final class X11Sessions {
         private final Runnable windowTimeout = this::windowReadinessExpired;
         private final LinuxAddressRequests addresses;
         private final LinuxNotifications notifications;
-        private final LinuxTray tray;
         // The server's link to its retaining host; it also carries the session's settings helper requests.
         private final IX11Owner.Stub lifetime = new IX11Owner.Stub() {
-            @Override public void openUri(String uri) {
+            @Override public void openUri(int peer, int request, String uri) {
                 if (Binder.getCallingUid() != execution.serverUid) return;
-                MAIN.post(() -> { if (!stopped()) addresses.open(uri, presentation.requestDisplay()); });
+                // A stopped session ends its server, whose helpers then answer their pending requests.
+                MAIN.post(() -> {
+                    if (!stopped()) addresses.open(uri, presentation.requestDisplay(),
+                            opened -> uriOpened(peer, request, opened));
+                });
             }
             @Override public void postNotification(int peer, int id, int urgency, int flags, int timeout, String app,
                     String summary, String body, String[] actions) {
@@ -200,14 +203,6 @@ final class X11Sessions {
             @Override public void withdrawNotification(int peer, int id) {
                 if (Binder.getCallingUid() != execution.serverUid) return;
                 MAIN.post(() -> { if (!stopped()) notifications.withdraw(peer, id); });
-            }
-            @Override public void notificationPeerClosed(int peer) {
-                if (Binder.getCallingUid() != execution.serverUid) return;
-                MAIN.post(() -> {
-                    if (stopped()) return;
-                    notifications.peerClosed(peer);
-                    tray.peerClosed(peer);
-                });
             }
             @Override public void trayItem(int peer, byte[] payload) {
                 if (Binder.getCallingUid() != execution.serverUid) return;
@@ -227,19 +222,22 @@ final class X11Sessions {
                 catch (java.io.IOException invalid) { return; }
                 MAIN.post(() -> { if (!stopped()) tray.menu(peer, menu); });
             }
-        };
-        private final LinuxNotifications.Replies notificationReplies = new LinuxNotifications.Replies() {
-            @Override public void action(int peer, int id, String key) {
-                IX11Server current = attachedServer();
-                try { if (current != null) current.notificationAction(peer, id, key); }
-                catch (RemoteException ended) { /* The server's death ends the session. */ }
+            @Override public void trayPeerClosed(int peer) {
+                if (Binder.getCallingUid() != execution.serverUid) return;
+                MAIN.post(() -> {
+                    if (stopped()) return;
+                    tray.peerClosed(peer);
+                });
             }
-            @Override public void closed(int peer, int id, int reason) {
-                IX11Server current = attachedServer();
-                try { if (current != null) current.notificationClosed(peer, id, reason); }
-                catch (RemoteException ended) { /* The server's death ends the session. */ }
+            @Override public void notificationPeerClosed(int peer) {
+                if (Binder.getCallingUid() != execution.serverUid) return;
+                MAIN.post(() -> {
+                    if (stopped()) return;
+                    notifications.peerClosed(peer);
+                });
             }
         };
+        private final LinuxTray tray;
         private final LinuxTray.Replies trayReplies = new LinuxTray.Replies() {
             @Override public void action(int peer, int id, int action) {
                 IX11Server current = attachedServer();
@@ -254,6 +252,18 @@ final class X11Sessions {
             @Override public void menuEvent(int peer, int id, int entry) {
                 IX11Server current = attachedServer();
                 try { if (current != null) current.trayMenuEvent(peer, id, entry); }
+                catch (RemoteException ended) { /* The server's death ends the session. */ }
+            }
+        };
+        private final LinuxNotifications.Replies notificationReplies = new LinuxNotifications.Replies() {
+            @Override public void action(int peer, int id, String key) {
+                IX11Server current = attachedServer();
+                try { if (current != null) current.notificationAction(peer, id, key); }
+                catch (RemoteException ended) { /* The server's death ends the session. */ }
+            }
+            @Override public void closed(int peer, int id, int reason) {
+                IX11Server current = attachedServer();
+                try { if (current != null) current.notificationClosed(peer, id, reason); }
                 catch (RemoteException ended) { /* The server's death ends the session. */ }
             }
         };
@@ -288,7 +298,6 @@ final class X11Sessions {
             this.application = !graphics.desktop();
             this.recipe = recipe;
             presentation = new HostedWindowPresentation(context, this);
-            addresses = new LinuxAddressRequests(context, name);
             presentationKey = GraphicalPresentationPreferences.key(execution.commands.scope, desktopFile);
             scalePercent = GraphicalPresentationPreferences.load(context, presentationKey);
             density = new X11ScreenHosts(uiScale);
@@ -296,12 +305,31 @@ final class X11Sessions {
             startupCommand = command;
             startupDirectory = directory;
             launch = execution.spec(density.resolve(scalePercent), application, graphics.fileEnvironment());
+
             notifications = new LinuxNotifications(context, launch.id, name, presentation, () -> windowRecipe(0),
                     notificationReplies);
             tray = LinuxTray.of(context, launch.id, name, () -> windowRecipe(0), trayReplies, this::trayChanged);
+            addresses = new LinuxAddressRequests(context, name);
+        }
+
+        private void trayChanged() {
+            if (stopped()) return;
+            final boolean icons = tray.hasIcons();
+            applicationLifetime.icons(icons);
+            if (icons) MAIN.removeCallbacks(windowTimeout);
+            else if (application && applicationLifetime.quiescent()) {
+                DesktopAutomationEventJournal.record("x11", "application_tray_gone", true, "session=" + id());
+                close();
+            }
         }
 
         private synchronized IX11Server attachedServer() { return stopped() ? null : server; }
+
+        private void uriOpened(int peer, int request, boolean opened) {
+            IX11Server current = attachedServer();
+            try { if (current != null) current.uriOpened(peer, request, opened); }
+            catch (RemoteException ended) { /* The server's death ends the session. */ }
+        }
 
         int scalePercent() { return scalePercent; }
         String fileEnvironment() { return launch.fileEnvironment; }
@@ -632,6 +660,7 @@ final class X11Sessions {
                         launch.renderer, pending.rendererDescription());
                 pending.connect(process.openConnection());
                 if (execution.commands.uid == 2000) {
+                    launch.appearance.admit(execution.commands, resources, process::acceptAppearance);
                     var resource = resources.reserve();
                     try { resource.attach(launch.guestFiles.admit(execution.commands.uid, process::acceptGuestFiles, this::fail)); }
                     catch (java.io.IOException | RuntimeException failure) { resource.close(); throw failure; }
@@ -683,18 +712,6 @@ final class X11Sessions {
             if (state == State.STARTING) fail(new IllegalStateException("X11 server readiness timed out"));
         }
 
-        /** An application in the tray is present without windows; it leaves with its last icon. */
-        private void trayChanged() {
-            if (stopped()) return;
-            final boolean icons = tray.hasIcons();
-            applicationLifetime.icons(icons);
-            if (icons) MAIN.removeCallbacks(windowTimeout);
-            else if (application && applicationLifetime.quiescent()) {
-                DesktopAutomationEventJournal.record("x11", "application_tray_gone", true, "session=" + id());
-                close();
-            }
-        }
-
         private void windowReadinessExpired() {
             if (application && windows.isEmpty() && !stopped())
                 fail(new IllegalStateException(applicationLifetime.launchFinished()
@@ -720,8 +737,8 @@ final class X11Sessions {
                 MAIN.removeCallbacks(windowTimeout);
             }
             synchronized (SESSIONS) { SESSIONS.remove(id(), this); }
-            MAIN.post(() -> ResourceCleanup.run(refresh::close, () -> LAUNCHES.remove(id()), notifications::close,
-                    tray::close, presentation::close, offscreen::close,
+            MAIN.post(() -> ResourceCleanup.run(refresh::close, () -> LAUNCHES.remove(id()), notifications::close, tray::close,
+                    presentation::close, offscreen::close,
                     () -> ResourceCleanup.all(list(), Session::changed, null)));
             // Revoke admission first: a delayed RUN_COMMAND request must fail before creating X sockets.
             boolean stopServer = attachment.detach();

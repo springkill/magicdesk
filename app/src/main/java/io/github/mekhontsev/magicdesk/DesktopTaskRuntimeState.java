@@ -248,6 +248,8 @@ final class DesktopTaskRuntimeState {
     synchronized WorkAreaPlacement observeWorkAreaPlacement(final int displayId,
             final Rect bounds, final Rect workArea) {
         final WorkAreaPlacement previous = mWorkAreaPlacement;
+        if (previous != null && previous.mDisplayId == displayId && previous.mBounds.equals(bounds)
+                && previous.mWorkArea.equals(workArea)) return null;
         mWorkAreaPlacement = new WorkAreaPlacement(displayId, bounds, workArea);
         return previous;
     }

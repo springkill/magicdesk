@@ -171,6 +171,7 @@ final class WaylandSessions {
             WORK.execute(() -> {
                 try {
                     if (stopped()) { resource.close(); return; }
+                    execution.appearance.admit(execution.commands, resources, current::acceptAppearance);
                     resource.attach(execution.guestFiles.admit(execution.commands.uid, current::acceptGuestFiles,
                             error -> MAIN.post(() -> fail(error))));
                     MAIN.post(() -> publishClientEndpoint(endpoint));
@@ -243,10 +244,11 @@ final class WaylandSessions {
                     recipe == null ? "" : recipe.sourcePath());
             scalePercent = GraphicalPresentationPreferences.load(context, presentationKey);
             presentation = new HostedWindowPresentation(context, this);
-            addresses = new LinuxAddressRequests(context, name);
+
             notifications = new LinuxNotifications(context, execution.id, name, presentation, () -> this.recipe,
                     notificationReplies);
             tray = LinuxTray.of(context, execution.id, name, () -> this.recipe, trayReplies, this::trayChanged);
+            addresses = new LinuxAddressRequests(context, name);
         }
 
         private void start(String command, String directory) {
@@ -325,24 +327,36 @@ final class WaylandSessions {
         @Override public void dragEvent(long output, long offer, boolean finished, boolean accepted) {
             if (!stopped()) for (var listener : listeners) listener.dragEvent(output, offer, finished, accepted);
         }
-        @Override public void openUri(String uri) {
-            if (!stopped()) addresses.open(uri, presentation.requestDisplay());
+        @Override public void openUri(String uri, java.util.function.Consumer<Boolean> opened) {
+            if (stopped()) opened.accept(false);
+            else addresses.open(uri, presentation.requestDisplay(), opened);
         }
         @Override public void postNotification(int peer, io.github.mekhontsev.magicdesk.hosted.HostedNotification notification) {
             if (!stopped()) notifications.post(peer, notification);
         }
         @Override public void withdrawNotification(int peer, int id) { if (!stopped()) notifications.withdraw(peer, id); }
-        @Override public void notificationPeerClosed(int peer) {
-            if (stopped()) return;
-            notifications.peerClosed(peer);
-            tray.peerClosed(peer);
-        }
         @Override public void trayItem(int peer, io.github.mekhontsev.magicdesk.hosted.HostedTrayItem item) {
             if (!stopped()) tray.item(peer, item);
         }
         @Override public void trayRemoved(int peer, int id) { if (!stopped()) tray.removed(peer, id); }
         @Override public void trayMenu(int peer, io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu menu) {
             if (!stopped()) tray.menu(peer, menu);
+        }
+        @Override public void trayPeerClosed(int peer) {
+            if (stopped()) return;
+            tray.peerClosed(peer);
+        }
+        private void trayChanged() {
+            if (stopped()) return;
+            final boolean icons = tray.hasIcons();
+            applicationLifetime.icons(icons);
+            if (icons) MAIN.removeCallbacks(applicationTimeout);
+            else if (ready() && application && applicationLifetime.quiescent()) close();
+        }
+
+        @Override public void notificationPeerClosed(int peer) {
+            if (stopped()) return;
+            notifications.peerClosed(peer);
         }
         @Override public synchronized void host(int taskId, long window, boolean focused) { hosts.put(taskId, window); presentation.claim(window); }
         @Override public synchronized void releaseHost(int taskId) { hosts.remove(taskId); }
@@ -491,15 +505,6 @@ final class WaylandSessions {
                     commandSlot.close(); handoffSlot.close(); presentationFailed(startError);
                 }
             }));
-        }
-
-        /** An application in the tray is present without windows; it leaves with its last icon. */
-        private void trayChanged() {
-            if (stopped()) return;
-            final boolean icons = tray.hasIcons();
-            applicationLifetime.icons(icons);
-            if (icons) MAIN.removeCallbacks(applicationTimeout);
-            else if (ready() && application && applicationLifetime.quiescent()) close();
         }
 
         @Override public void changed() {

@@ -121,13 +121,54 @@ public final class DesktopDensitySessionTest {
         assertEquals(SYSTEM, f.current);
     }
 
-    @Test public void refusedWriteIsNotReportedAsApplied() throws Exception {
+    @Test public void refusedWriteIsRetriedByTheNextRefresh() throws Exception {
         final Fixture f = new Fixture(SYSTEM);
         f.ignoreWrite = true;
         assertThrows(IOException.class, () -> f.session.update(316, true, false));
-        assertFalse("A refresh must not retry without a new request", f.session.update(316, true, false));
+        f.ignoreWrite = false;
+        assertTrue("A refresh must retry a request that failed", f.session.update(316, true, false));
+        assertEquals(316, f.current);
+        assertFalse("An applied request is not reasserted", f.session.update(316, true, false));
         assertTrue(f.session.update(SYSTEM, false, false));
+        assertEquals(SYSTEM, f.current);
         assertNull(f.pending);
+    }
+
+    @Test public void refusedReplacementStillRestoresTheOriginalAfterRestart() throws Exception {
+        final Fixture f = new Fixture(380);
+        f.session.update(316, true, false);
+        f.ignoreWrite = true;
+        assertThrows(IOException.class, () -> f.session.update(340, true, true));
+        f.restart();
+        f.ignoreWrite = false;
+        f.session.update(SYSTEM, false, false);
+        assertEquals(380, f.current);
+        assertNull(f.pending);
+    }
+
+    @Test public void successfulReplacementDoesNotOwnTheOldChoice() throws Exception {
+        final Fixture f = new Fixture(380);
+        f.session.update(316, true, false);
+        f.session.update(340, true, true);
+        f.current = 316; // Android settings, after the completed replacement
+        f.restart();
+        f.session.update(SYSTEM, false, false);
+        assertEquals(316, f.current);
+        assertNull(f.pending);
+    }
+
+    @Test public void failedRestoreKeepsItsJournalUntilARetrySucceeds() throws Exception {
+        final Fixture f = new Fixture(SYSTEM);
+        f.session.update(316, true, false);
+        f.ignoreWrite = true;
+        assertThrows(IOException.class, () -> f.session.update(SYSTEM, false, false));
+        assertEquals(316, f.current);
+        assertEquals(new DesktopDensitySession.Override(SYSTEM, 316), f.pending);
+        f.ignoreWrite = false;
+        assertTrue(f.session.update(SYSTEM, false, false));
+        assertEquals(SYSTEM, f.current);
+        assertNull(f.pending);
+        assertEquals(List.of(316, SYSTEM, SYSTEM), f.writes);
     }
 
     @Test public void readFailureDoesNotDiscardRecovery() throws Exception {
@@ -141,14 +182,7 @@ public final class DesktopDensitySessionTest {
         assertEquals(SYSTEM, f.current);
     }
 
-    @Test public void reportsAreParsedWithoutGuessing() throws Exception {
-        assertEquals(SYSTEM, DesktopDensitySession.overrideFromReport("Physical density: 420\n"));
-        assertEquals(356, DesktopDensitySession.overrideFromReport(
-                "Physical density: 420\r\nOverride density: 356\r\n"));
-        assertThrows(IOException.class, () -> DesktopDensitySession.overrideFromReport(""));
-        assertThrows(IOException.class, () -> DesktopDensitySession.overrideFromReport("Error: no display"));
-        assertThrows(IOException.class, () -> DesktopDensitySession.overrideFromReport(
-                "Physical density: 420\nOverride density: unknown"));
+    @Test public void invalidChoiceDoesNotReachTheDisplay() {
         assertThrows(IllegalArgumentException.class, () -> new Fixture(SYSTEM).session.update(-1, true, true));
         assertEquals(DesktopPreferences.SYSTEM_DESKTOP_DPI, SYSTEM);
     }

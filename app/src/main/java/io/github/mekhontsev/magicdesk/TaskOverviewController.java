@@ -17,7 +17,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,8 +32,7 @@ final class TaskOverviewController {
     private int mContentGeneration;
     private TaskPreviewSession<Bitmap> mPreviews = new TaskPreviewSession<>();
     // Preview slots of the tiles currently shown; a repopulated tile replaces its slot.
-    private final Map<Integer, PreviewSlot> mPreviewSlots = new HashMap<>();
-    private final List<Integer> mShownTaskIds = new ArrayList<>();
+    private final Map<Integer, PreviewSlot> mPreviewSlots = new LinkedHashMap<>();
 
     TaskOverviewController(
             final DesktopShellActivity activity,
@@ -103,6 +102,8 @@ final class TaskOverviewController {
         mPreviews.close();
         mPreviews = new TaskPreviewSession<>();
         mPreviewSlots.clear();
+        mContentGeneration++;
+        mPanel.removeAllViews();
     }
 
     void populate(final TaskRepository.Snapshot snapshot) {
@@ -118,7 +119,6 @@ final class TaskOverviewController {
         final int contentGeneration = ++mContentGeneration;
         mPanel.removeAllViews();
         mPreviewSlots.clear();
-        mShownTaskIds.clear();
 
         final LinearLayout header = new LinearLayout(mActivity);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -195,7 +195,6 @@ final class TaskOverviewController {
                             task,
                             mActivity.isAltTabTaskSelected(task)),
                     createTileParams());
-            mShownTaskIds.add(Integer.valueOf(task.taskId));
         }
         scroll.addView(grid, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT,
@@ -205,6 +204,7 @@ final class TaskOverviewController {
                         LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         scrollParams.setMargins(0, dp(12), 0, 0);
         mPanel.addView(scroll, scrollParams);
+        if (isVisible()) requestPreviews();
         if (refreshTerminalProcesses) {
             final List<Integer> taskIds = new ArrayList<>();
             for (final TaskRepository.TaskEntry task : tasks) {
@@ -268,10 +268,11 @@ final class TaskOverviewController {
             return;
         }
         final TaskPreviewSession<Bitmap> session = mPreviews;
-        TaskThumbnails.load(session, session.claim(new ArrayList<>(mShownTaskIds)),
+        TaskThumbnails.load(session, session.claim(mPreviewSlots.keySet()),
                 dp(PREVIEW_WIDTH_DP), dp(PREVIEW_HEIGHT_DP),
                 (taskId, preview) -> mActivity.runOnUiThread(() -> {
                     if (mActivity.isActivityUnavailable() || !session.publish(taskId, preview)) {
+                        preview.recycle();
                         return;
                     }
                     final PreviewSlot slot = mPreviewSlots.get(Integer.valueOf(taskId));

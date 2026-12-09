@@ -65,8 +65,5 @@
     <string name="control_collapsed">Recolhido</string>
     <string name="control_turn_on">Ativar %1$s</string>
     <string name="control_turn_off">Desativar %1$s</string>
-    <string name="tray_show_hidden">Mostrar ícones ocultos</string>
     <string name="tray_hidden_title">Ícones ocultos</string>
-    <string name="tray_hide_icon">Mover para ícones ocultos</string>
-    <string name="tray_show_icon">Mostrar na barra de tarefas</string>
 </resources>

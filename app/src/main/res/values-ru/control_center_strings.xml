@@ -65,8 +65,5 @@
     <string name="control_collapsed">Свёрнуто</string>
     <string name="control_turn_on">Включить: %1$s</string>
     <string name="control_turn_off">Выключить: %1$s</string>
-    <string name="tray_show_hidden">Показать скрытые значки</string>
     <string name="tray_hidden_title">Скрытые значки</string>
-    <string name="tray_hide_icon">Переместить в скрытые значки</string>
-    <string name="tray_show_icon">Показывать на панели задач</string>
 </resources>

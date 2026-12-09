@@ -1,5 +1,5 @@
 #pragma once
-#include <dbus/dbus.h>
+#include "bus_service.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -47,15 +47,15 @@
 #define MD_TRAY_ENTRY_CHECKED 16u
 #define MD_TRAY_ENTRY_SUBMENU 32u
 
-/* Helper to host frames: 4 item, 5 item removed, 6 item menu. */
-#define MD_TRAY_FRAME_ITEM 4
-#define MD_TRAY_FRAME_REMOVED 5
-#define MD_TRAY_FRAME_MENU 6
+/* Independent from portal and notification frames in main.c. */
+#define MD_TRAY_FRAME_ITEM 6
+#define MD_TRAY_FRAME_REMOVED 7
+#define MD_TRAY_FRAME_MENU 8
 
 typedef int (*MdTraySend)(void *owner, unsigned char kind, const unsigned char *payload, size_t length);
 typedef struct MdTrayItem MdTrayItem;
 typedef struct {
-    DBusConnection *bus;
+    MdBusService service;
     MdTraySend send; void *owner;
     uint32_t next;
     MdTrayItem *items[MD_TRAY_ITEMS];

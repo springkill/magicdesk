@@ -4,7 +4,6 @@ import json
 import os
 import pathlib
 import queue
-import select
 import shutil
 import signal
 import socket
@@ -16,7 +15,7 @@ import unittest
 import uuid
 
 HELPER = pathlib.Path(os.environ.get("MAGICDESK_SETTINGS_HELPER",
-                                    "build/linux-settings/libmagicdesk_linux_settings.so")).resolve()
+                                    "app/build/linuxSettings/libmagicdesk_linux_settings.so")).resolve()
 TOKEN = "ab" * 32
 
 
@@ -74,11 +73,6 @@ def receive_frame(peer):
     return header[0], payload
 
 
-def receive(peer):
-    kind, payload = receive_frame(peer)
-    return kind, payload.decode()
-
-
 def notification(payload):
     """Decodes a helper notification frame."""
     at = 0
@@ -104,47 +98,6 @@ def action(id, key):
 
 def closed(id, reason):
     return frame(3, id.to_bytes(4, "big") + bytes([reason]))
-
-
-CLIENT = r'''
-import json, os, subprocess, sys
-assert not any(k in os.environ for k in ["MAGICDESK_APPEARANCE_TOKEN", "MAGICDESK_APPEARANCE_SOCKET"])
-print(json.dumps({"portal": os.environ.get("GTK_USE_PORTAL")}), flush=True)
-for line in sys.stdin:
-    args=json.loads(line)
-    p=subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
-        "--object-path", "/org/freedesktop/portal/desktop", "--timeout", "3", "--method", *args],
-        text=True,capture_output=True,timeout=5)
-    print(json.dumps({"code":p.returncode,"out":p.stdout,"err":p.stderr}),flush=True)
-'''
-
-NOTIFICATIONS = r'''
-import json, queue, subprocess, sys, threading
-monitor = subprocess.Popen(["gdbus", "monitor", "--session", "--dest", "org.freedesktop.Notifications"],
-                           stdout=subprocess.PIPE, text=True)
-signals = queue.Queue()
-threading.Thread(target=lambda: [signals.put(line.strip()) for line in monitor.stdout], daemon=True).start()
-def await_signal(text):
-    while True:
-        try:
-            line = signals.get(timeout=5)
-        except queue.Empty:
-            return None
-        if text in line:
-            return line
-# The owner line follows the monitor's match rule on its connection, so no signal is missed.
-print(json.dumps({"ready": await_signal("is owned by")}), flush=True)
-for line in sys.stdin:
-    args = json.loads(line)
-    if args[0] == "signal":
-        print(json.dumps({"signal": await_signal(args[1])}), flush=True)
-        continue
-    p = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
-        "--object-path", "/org/freedesktop/Notifications", "--timeout", "3", "--method", args[0], "--", *args[1:]],
-        text=True, capture_output=True, timeout=5)
-    print(json.dumps({"code": p.returncode, "out": p.stdout, "err": p.stderr}), flush=True)
-monitor.terminate()
-'''
 
 
 def tray_item(payload):
@@ -184,7 +137,7 @@ def tray_menu(payload):
 
 
 def tray_action(id, action):
-    return frame(4, id.to_bytes(4, "big") + bytes([action]))
+    return frame(5, id.to_bytes(4, "big") + bytes([action]))
 
 
 # A StatusNotifierItem with a dbusmenu, as KDE and Qt applications export them. It registers
@@ -225,14 +178,16 @@ def say(value):
 def pixmap(edge, pixel):
     return (edge, edge, bytes(pixel) * (edge * edge))
 
+pixmaps = GLib.Variant("a(iiay)", [pixmap(16, [0xff, 1, 1, 1]), pixmap(48, [0xff, 0x11, 0x22, 0x33]),
+                                  pixmap(256, [0xff, 2, 2, 2])])
+
 def item_property(connection, sender, path, interface, name):
     # GDBus answers Properties.GetAll itself, one property at a time.
     if name == "Id":
         say({"call": "GetAll"})
     values = {"Id": GLib.Variant("s", "md-fixture"), "Title": GLib.Variant("s", state["Title"]),
               "Status": GLib.Variant("s", state["Status"]), "IconName": GLib.Variant("s", "md-missing-icon"),
-              "IconPixmap": GLib.Variant("a(iiay)", [pixmap(16, [0xff, 1, 1, 1]), pixmap(48, [0xff, 0x11, 0x22, 0x33]),
-                                                     pixmap(256, [0xff, 2, 2, 2])]),
+              "IconPixmap": pixmaps,
               "ToolTip": GLib.Variant("(sa(iiay)ss)", ("", [], "Fixture tip", "Details")),
               "ItemIsMenu": GLib.Variant("b", False), "Menu": GLib.Variant("o", "/MenuBar")}
     return values.get(name)
@@ -268,8 +223,12 @@ def registered(connection, result):
     connection.call_finish(result)
     say({"registered": NAME})
 
+# KDE exports an item on a different connection from the one registering it.
+registrar = Gio.DBusConnection.new_for_address_sync(os.environ["DBUS_SESSION_BUS_ADDRESS"],
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+        None, None)
 def watcher(connection, name, name_owner):
-    connection.call("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
+    registrar.call("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
                     "RegisterStatusNotifierItem", GLib.Variant("(s)", (NAME,)), None, Gio.DBusCallFlags.NONE, 3000,
                     None, registered)
 
@@ -306,7 +265,109 @@ GLib.io_add_watch(GLib.IOChannel.unix_new(0), GLib.PRIORITY_DEFAULT, GLib.IO_IN 
 loop.run()
 """
 
-# Sends a notification with a 256x256 image-data hint, as libnotify applications attach images.
+
+def uri_result(request, opened):
+    """Host result for an OpenURI request: the helper's 4-byte identifier, then 1 if opened."""
+    return frame(4, request + bytes([1 if opened else 0]))
+
+
+def receive_uri(peer):
+    kind, payload = receive_frame(peer)
+    assert kind == 5, (kind, payload)
+    return payload[:4], payload[4:].decode()
+
+
+OPEN_URI = r'''
+import json, sys
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+responses, waiting = {}, {}
+def received(connection, sender, path, interface, member, parameters):
+    token = path.rsplit("/", 1)[1]
+    responses[token] = parameters.unpack()[0]
+    if token in waiting:
+        waiting.pop(token).quit()
+# Subscribed before any call, as the portal request convention requires.
+bus.signal_subscribe("org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response",
+                     None, None, Gio.DBusSignalFlags.NONE, received)
+def call(path, interface, method, arguments, signature):
+    try:
+        reply = bus.call_sync("org.freedesktop.portal.Desktop", path, interface, method,
+                              GLib.Variant(signature, arguments) if signature else None,
+                              None, Gio.DBusCallFlags.NONE, 3000, None)
+        return {"reply": reply.unpack()}
+    except GLib.Error as error:
+        return {"error": Gio.DBusError.get_remote_error(error) or error.message}
+print(json.dumps({"prefix": "/org/freedesktop/portal/desktop/request/"
+                  + bus.get_unique_name()[1:].replace(".", "_") + "/"}), flush=True)
+for line in sys.stdin:
+    args = json.loads(line)
+    if args[0] == "open":
+        options = {"handle_token": GLib.Variant("s", args[2])} if args[2] else {}
+        result = call("/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", "OpenURI",
+                      ("", args[1], options), "(ssa{sv})")
+    elif args[0] == "close":
+        result = call(args[1], "org.freedesktop.portal.Request", "Close", None, None)
+    elif args[0] == "response":
+        if args[1] not in responses:
+            loop = GLib.MainLoop()
+            waiting[args[1]] = loop
+            # EVENT_WAIT: the Response signal; expiry reports no response, never a result.
+            timer = GLib.timeout_add(5000, loop.quit)
+            loop.run()
+            waiting.pop(args[1], None)
+            if args[1] in responses:
+                GLib.source_remove(timer)
+        result = {"response": responses.get(args[1])}
+    else:
+        # Signals that arrived before an earlier awaited Response have already been delivered.
+        result = {"response": responses.get(args[1])}
+    print(json.dumps(result), flush=True)
+'''
+
+
+CLIENT = r'''
+import json, os, subprocess, sys
+assert not any(k in os.environ for k in ["MAGICDESK_APPEARANCE_TOKEN", "MAGICDESK_APPEARANCE_SOCKET"])
+print(json.dumps({"portal": os.environ.get("GTK_USE_PORTAL")}), flush=True)
+for line in sys.stdin:
+    args=json.loads(line)
+    p=subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop",
+        "--object-path", "/org/freedesktop/portal/desktop", "--timeout", "3", "--method", *args],
+        text=True,capture_output=True,timeout=5)
+    print(json.dumps({"code":p.returncode,"out":p.stdout,"err":p.stderr}),flush=True)
+'''
+
+
+NOTIFICATIONS = r'''
+import json, queue, subprocess, sys, threading
+monitor = subprocess.Popen(["gdbus", "monitor", "--session", "--dest", "org.freedesktop.Notifications"],
+                           stdout=subprocess.PIPE, text=True)
+signals = queue.Queue()
+threading.Thread(target=lambda: [signals.put(line.strip()) for line in monitor.stdout], daemon=True).start()
+def await_signal(text):
+    while True:
+        try:
+            line = signals.get(timeout=5)
+        except queue.Empty:
+            return None
+        if text in line:
+            return line
+# The owner line follows the monitor's match rule on its connection, so no signal is missed.
+print(json.dumps({"ready": await_signal("is owned by")}), flush=True)
+for line in sys.stdin:
+    args = json.loads(line)
+    if args[0] == "signal":
+        print(json.dumps({"signal": await_signal(args[1])}), flush=True)
+        continue
+    p = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
+        "--object-path", "/org/freedesktop/Notifications", "--timeout", "3", "--method", args[0], "--", *args[1:]],
+        text=True, capture_output=True, timeout=5)
+    print(json.dumps({"code": p.returncode, "out": p.stdout, "err": p.stderr}), flush=True)
+monitor.terminate()
+'''
+
+
 LARGE_NOTIFICATION = r"""
 import json, sys
 from gi.repository import Gio, GLib
@@ -326,24 +387,37 @@ for line in sys.stdin:
         print(json.dumps({"id": notify("Plain", {})}), flush=True)
 """
 
+def read_fixture_lines(stream, lines):
+    try:
+        for line in stream:
+            lines.put(line)
+    finally:
+        lines.put(None)
+
+
 class PortalTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not HELPER.is_file() or not shutil.which("gdbus") or not shutil.which("dbus-run-session"):
             raise RuntimeError("Build the helper and install gdbus/dbus-run-session for these tests")
-        if subprocess.run([sys.executable, "-c", "from gi.repository import Gio"], capture_output=True).returncode:
-            raise RuntimeError("Install PyGObject (python3-gi) for the tray and large-message fixtures")
 
     def read(self, process):
         # EVENT_WAIT: fixture response; timeout fails the test, never substitutes success.
-        self.assertTrue(select.select([process.stdout], [], [], 8)[0], "fixture response timeout")
-        return json.loads(process.stdout.readline())
+        try:
+            line = process.lines.get(timeout=8)
+        except queue.Empty:
+            self.fail("fixture response timeout")
+        self.assertIsNotNone(line, "fixture exited before sending a response")
+        return json.loads(line)
 
     @contextlib.contextmanager
-    def running(self, env, client=CLIENT):
+    def running(self, env, client=CLIENT, *, stop_services=False):
         p = subprocess.Popen([str(HELPER), "--", sys.executable, "-u", "-c", client],
                              env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, text=True)
+                             stderr=subprocess.PIPE, text=True, start_new_session=True)
+        p.lines = queue.Queue()
+        reader = threading.Thread(target=read_fixture_lines, args=(p.stdout, p.lines), daemon=True)
+        reader.start()
         try:
             yield p
         finally:
@@ -351,8 +425,14 @@ class PortalTest(unittest.TestCase):
             try:
                 p.wait(timeout=8)
             except subprocess.TimeoutExpired:
-                p.kill()
+                os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
+            if stop_services:
+                # D-Bus activation may leave a KDE service alive on the fixture's private bus.
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(p.pid, signal.SIGTERM)
+            reader.join(timeout=8)
+            self.assertFalse(reader.is_alive(), "fixture stdout did not close")
             errors = p.stderr.read()
             p.stdout.close()
             p.stderr.close()
@@ -362,6 +442,12 @@ class PortalTest(unittest.TestCase):
         p.stdin.write(json.dumps([method, *args]) + "\n")
         p.stdin.flush()
         return self.read(p)
+
+    def test_two_responses_from_one_write(self):
+        client = "import sys; sys.stdout.write('1\\n2\\n'); sys.stdout.flush(); sys.stdin.read()"
+        with preferences() as (env, _), self.running(env, client) as p:
+            self.assertEqual(1, self.read(p))
+            self.assertEqual(2, self.read(p))
 
     def test_settings_protocol_live_change_and_lifetime(self):
         with preferences(name_bytes=107) as (env, peers), self.running(env) as p:
@@ -381,6 +467,8 @@ class PortalTest(unittest.TestCase):
                 error = self.call(p, "org.freedesktop.DBus.Properties.Get", "org.freedesktop.portal.FileChooser", "version")
                 self.assertNotEqual(0, error["code"])
                 self.assertIn("UnknownProperty", error["err"])
+                version = self.call(p, "org.freedesktop.DBus.Properties.Get", "org.freedesktop.portal.OpenURI", "version")
+                self.assertIn("<uint32 1>", version["out"])
                 peer.sendall(frame(1, bytes([2])))
                 updated = self.call(p, "org.freedesktop.portal.Settings.ReadAll", "[]")
                 self.assertIn("<uint32 2>", updated["out"])
@@ -388,23 +476,87 @@ class PortalTest(unittest.TestCase):
             finally:
                 peer.close()
 
-    def test_open_uri_is_forwarded_and_other_destinations_are_refused(self):
-        with preferences() as (env, peers), self.running(env) as p:
-            self.assertEqual({"portal": None}, self.read(p))
+    def test_open_uri_reports_the_host_dispatch_result(self):
+        with preferences() as (env, peers), self.running(env, OPEN_URI) as p:
+            prefix = self.read(p)["prefix"]
             peer = peers.get(timeout=5)
             try:
-                opened = self.call(p, "org.freedesktop.portal.OpenURI.OpenURI", "''", "'https://example.org/a'",
-                                   "{'handle_token': <'md_test'>}")
-                self.assertEqual(0, opened["code"], opened)
-                self.assertIn("/org/freedesktop/portal/desktop/request/", opened["out"])
-                self.assertIn("/md_test'", opened["out"])
-                self.assertEqual((1, "https://example.org/a"), receive(peer))
-                for refused in ("'file:///etc/passwd'", "'https://exa mple.org'", "'javascript:alert(1)'"):
-                    result = self.call(p, "org.freedesktop.portal.OpenURI.OpenURI", "''", refused, "{}")
-                    self.assertNotEqual(0, result["code"], result)
-                    self.assertIn("NotAllowed", result["err"])
-                version = self.call(p, "org.freedesktop.DBus.Properties.Get", "org.freedesktop.portal.OpenURI", "version")
-                self.assertIn("<uint32 3>", version["out"])
+                opened = self.call(p, "open", "https://example.org/a?b=1#c", "accepted")
+                self.assertEqual({"reply": [prefix + "accepted"]}, opened)
+                request, uri = receive_uri(peer)
+                self.assertEqual("https://example.org/a?b=1#c", uri)
+                peer.sendall(uri_result(request, True))
+                self.assertEqual({"response": 0}, self.call(p, "response", "accepted"))
+
+                declined = self.call(p, "open", "mailto:someone@example.org", "declined")
+                self.assertEqual({"reply": [prefix + "declined"]}, declined)
+                request, uri = receive_uri(peer)
+                self.assertEqual("mailto:someone@example.org", uri)
+                peer.sendall(uri_result(request, False))
+                self.assertEqual({"response": 2}, self.call(p, "response", "declined"))
+                # The request ended with its Response; a repeated result is ignored.
+                peer.sendall(uri_result(request, True))
+
+                for refused in ("file:///etc/passwd", "javascript:alert(1)", "https://exa mple.org",
+                                "https://user@example.org/", "https:///path", "https://:443/", "x" * 9000):
+                    with self.subTest(refused=refused[:40]):
+                        result = self.call(p, "open", refused, "refused")
+                        self.assertEqual({"error": "org.freedesktop.portal.Error.NotAllowed"}, result)
+                invalid = self.call(p, "open", "https://example.org", "not-a-token")
+                self.assertEqual({"error": "org.freedesktop.portal.Error.InvalidArgument"}, invalid)
+
+                # Without a handle_token the helper names the request; refused calls sent no frame.
+                generated = self.call(p, "open", "HTTP://example.org:8080/", "")
+                request, uri = receive_uri(peer)
+                self.assertEqual("HTTP://example.org:8080/", uri)
+                token = "magicdesk%d" % int.from_bytes(request, "big")
+                self.assertEqual({"reply": [prefix + token]}, generated)
+                peer.sendall(uri_result(request, True))
+                self.assertEqual({"response": 0}, self.call(p, "response", token))
+
+                # A closed request receives no Response, even when Android later opens it.
+                closing = self.call(p, "open", "https://example.org/closed", "closed")
+                request, _ = receive_uri(peer)
+                self.assertEqual({"reply": []}, self.call(p, "close", closing["reply"][0]))
+                self.assertIn("error", self.call(p, "close", closing["reply"][0]))
+                peer.sendall(uri_result(request, True))
+                self.call(p, "open", "https://example.org/after", "after")
+                request, _ = receive_uri(peer)
+                peer.sendall(uri_result(request, True))
+                self.assertEqual({"response": 0}, self.call(p, "response", "after"))
+                self.assertEqual({"response": None}, self.call(p, "peek", "closed"))
+            finally:
+                peer.close()
+
+    def test_open_uri_fails_when_the_host_cannot_answer(self):
+        with preferences() as (env, peers), self.running(env, OPEN_URI) as p:
+            prefix = self.read(p)["prefix"]
+            peer = peers.get(timeout=5)
+            try:
+                tokens = ["pending%d" % number for number in range(16)]
+                for token in tokens:
+                    self.assertEqual({"reply": [prefix + token]}, self.call(p, "open", "https://example.org/", token))
+                    receive_uri(peer)
+                # Pending requests are bounded; a further request fails without reaching the host.
+                self.assertEqual({"error": "org.freedesktop.portal.Error.Failed"},
+                                 self.call(p, "open", "https://example.org/", "excess"))
+                # The host received the requests but ends without answering them.
+                peer.close()
+                for token in tokens:
+                    self.assertEqual({"response": 2}, self.call(p, "response", token))
+            finally:
+                peer.close()
+
+    def test_open_uri_fails_when_the_host_does_not_receive_it(self):
+        with preferences() as (env, peers), self.running(env, OPEN_URI) as p:
+            self.read(p)
+            peer = peers.get(timeout=5)
+            try:
+                # The host stops receiving; the helper's frame write fails and the call reports it.
+                peer.shutdown(socket.SHUT_RD)
+                self.assertEqual({"error": "org.freedesktop.portal.Error.Failed"},
+                                 self.call(p, "open", "https://example.org/", "unsent"))
+                self.assertEqual({"response": None}, self.call(p, "peek", "unsent"))
             finally:
                 peer.close()
 
@@ -482,12 +634,13 @@ class PortalTest(unittest.TestCase):
 
     def test_tray_items_reach_the_host_and_return_actions(self):
         with preferences() as (env, peers), self.running(env, TRAY) as p:
-            # The watcher reads the item's properties before it answers the registration.
-            self.assertEqual("GetAll", self.read(p)["call"])
-            name = self.read(p)["registered"]
+            # Replies to the registrar and requests to the item are on independent connections.
+            first, second = self.read(p), self.read(p)
+            self.assertEqual("GetAll", (first | second)["call"])
+            name = (first | second)["registered"]
             peer = peers.get(timeout=5)
             try:
-                item = tray_item(self.tray_frame(peer, 4))
+                item = tray_item(self.tray_frame(peer, 6))
                 identifier = item.pop("id")
                 # The smallest pixmap of at least 32 pixels; ItemIsMenu is false and a menu is exported.
                 # The reply carries all pixmaps in one message larger than 256 KiB.
@@ -498,7 +651,7 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual((identifier, [(1, 0, 1 | 4 | 16, "Show window"), (2, 0, 2, ""),
                                                (3, 0, 1 | 32, "Status"), (4, 1, 1 | 8 | 16, "Online"),
                                                (5, 1, 8, "Away"), (6, 0, 1, "Quit")]),
-                                 tray_menu(self.tray_frame(peer, 6)))
+                                 tray_menu(self.tray_frame(peer, 8)))
 
                 peer.sendall(tray_action(identifier, 1))
                 self.assertEqual({"call": "Activate", "args": [0, 0]}, self.read(p))
@@ -514,26 +667,26 @@ class PortalTest(unittest.TestCase):
                 self.assertEqual("ContextMenu", self.read(p)["call"])
 
                 # Showing the menu lets the application fill it, then reads it again.
-                peer.sendall(frame(5, identifier.to_bytes(4, "big")))
+                peer.sendall(frame(6, identifier.to_bytes(4, "big")))
                 self.assertEqual({"call": "AboutToShow", "args": [0]}, self.read(p))
                 self.assertEqual("GetLayout", self.read(p)["call"])
-                self.assertEqual(identifier, tray_menu(self.tray_frame(peer, 6))[0])
-                peer.sendall(frame(6, identifier.to_bytes(4, "big") + (6).to_bytes(4, "big")))
+                self.assertEqual(identifier, tray_menu(self.tray_frame(peer, 8))[0])
+                peer.sendall(frame(7, identifier.to_bytes(4, "big") + (6).to_bytes(4, "big")))
                 self.assertEqual({"call": "Event", "args": [6, "clicked", 0, 0]}, self.read(p))
 
                 self.command(p, {"title": "Renamed"})
                 self.assertEqual("GetAll", self.read(p)["call"])
-                self.assertEqual("Renamed", tray_item(self.tray_frame(peer, 4))["title"])
+                self.assertEqual("Renamed", tray_item(self.tray_frame(peer, 6))["title"])
                 self.command(p, {"status": "Passive"})
                 self.assertEqual("GetAll", self.read(p)["call"])
-                self.assertEqual(0, tray_item(self.tray_frame(peer, 4))["status"])
+                self.assertEqual(0, tray_item(self.tray_frame(peer, 6))["status"])
                 self.command(p, {"quit": "E_xit"})
                 self.assertEqual("GetLayout", self.read(p)["call"])
-                self.assertEqual((6, 0, 1, "Exit"), tray_menu(self.tray_frame(peer, 6))[1][-1])
+                self.assertEqual((6, 0, 1, "Exit"), tray_menu(self.tray_frame(peer, 8))[1][-1])
 
                 # Releasing the item's name removes its icon.
                 self.command(p, {"release": True})
-                self.assertEqual((5, identifier.to_bytes(4, "big")), receive_frame(peer))
+                self.assertEqual((7, identifier.to_bytes(4, "big")), receive_frame(peer))
 
                 # A malformed tray action ends the worker and releases the watcher.
                 peer.sendall(tray_action(identifier, 6))
@@ -543,43 +696,63 @@ class PortalTest(unittest.TestCase):
             finally:
                 peer.close()
 
+    @unittest.skipUnless(all(shutil.which(p) for p in ("kwalletmanager5", "kwriteconfig6", "dbus-monitor")),
+                         "optional KDE tray application is not installed")
+    def test_real_kde_tray_command_and_exit(self):
+        client = r'''
+import json, subprocess, sys
+def say(s): print(json.dumps(s), flush=True)
+with subprocess.Popen(["dbus-monitor", "--session", "type='method_call',member='closeAllWallets'"],
+                      stdout=subprocess.PIPE, text=True) as monitor:
+    try:
+        assert monitor.stdout.readline()
+        with subprocess.Popen(["kwalletmanager5"]) as app:
+            try:
+                for line in monitor.stdout:
+                    if "member=closeAllWallets" in line:
+                        say("action delivered")
+                        break
+                else: raise RuntimeError("D-Bus monitor ended")
+            finally:
+                app.terminate()
+        say("application closed")
+        input()  # Keep the bus alive until the host observes removal.
+    finally: monitor.terminate()
+'''
+        with tempfile.TemporaryDirectory() as home, preferences() as (env, peers):
+            env.update(HOME=home, XDG_CONFIG_HOME=home, XDG_DATA_HOME=home, XDG_RUNTIME_DIR=home,
+                       QT_QPA_PLATFORM="offscreen", LANG="C", LC_ALL="C")
+            subprocess.run(["kwriteconfig6", "--file", "kwalletrc", "--group", "Wallet",
+                            "--key", "Launch Manager", "true"], env=env, check=True)
+            with self.running(env, client, stop_services=True) as p, peers.get(timeout=5) as peer:
+                item = tray_item(self.tray_frame(peer, 6))
+                self.assertTrue(item["title"])
+                ident, rows = tray_menu(self.tray_frame(peer, 8))
+                self.assertEqual(item["id"], ident)
+                action = next(i for i, _, _, label in rows if label == "Close All Wallets")
+                peer.sendall(frame(7, ident.to_bytes(4, "big") + action.to_bytes(4, "big", signed=True)))
+                self.assertEqual("action delivered", self.read(p))
+                self.assertEqual("application closed", self.read(p))
+                while True:
+                    kind, payload = receive_frame(peer)
+                    if kind == 7:
+                        self.assertEqual(ident, int.from_bytes(payload, "big"))
+                        break
+                p.stdin.write("\n")
+                p.stdin.flush()
+
     def test_large_messages_do_not_end_the_worker(self):
         with preferences() as (env, peers), self.running(env, LARGE_NOTIFICATION) as p:
             peer = peers.get(timeout=5)
             try:
                 # Images are not shown, but a message above 256 KiB must not disconnect the worker.
-                self.command(p, "image")
-                self.assertEqual({"id": 1}, self.read(p))
-                self.assertEqual("With image", notification(self.tray_frame(peer, 2))["summary"])
-                self.command(p, "plain")
-                self.assertEqual({"id": 2}, self.read(p))
-                self.assertEqual("Plain", notification(self.tray_frame(peer, 2))["summary"])
-            finally:
-                peer.close()
-
-    def test_session_handlers_open_addresses_through_the_portal(self):
-        with preferences() as (env, peers), tempfile.TemporaryDirectory() as runtime:
-            os.chmod(runtime, 0o700)
-            env["XDG_RUNTIME_DIR"] = runtime
-            env.pop("BROWSER", None)
-            script = r'''
-import os, subprocess, sys
-browser = os.environ["BROWSER"]
-assert os.path.basename(browser) == "magicdesk-open", browser
-handlers = os.path.dirname(browser)
-assert os.environ["XDG_DATA_DIRS"].endswith(":" + handlers), os.environ["XDG_DATA_DIRS"]
-entry = open(os.path.join(handlers, "applications", "magicdesk-open.desktop")).read()
-assert "Exec=" + browser + " %u" in entry and "x-scheme-handler/https;" in entry, entry
-assert "x-scheme-handler/mailto=magicdesk-open.desktop;" in open(os.path.join(handlers, "applications", "mimeinfo.cache")).read()
-subprocess.run([browser, sys.argv[1]], check=True, timeout=8)
-assert subprocess.run([browser, "file:///etc/passwd"], timeout=8).returncode == 2
-'''
-            result = subprocess.run([str(HELPER), "--", sys.executable, "-c", script, "mailto:a@example.org"],
-                                    env=env, capture_output=True, text=True, timeout=12)
-            self.assertEqual(0, result.returncode, result.stderr)
-            peer = peers.get(timeout=5)
-            try:
-                self.assertEqual((1, "mailto:a@example.org"), receive(peer))
+                for number, order, summary in [(1, "image", "With image"), (2, "plain", "Plain")]:
+                    p.stdin.write(order + "\n")
+                    p.stdin.flush()
+                    self.assertEqual({"id": number}, self.read(p))
+                    kind, payload = receive_frame(peer)
+                    self.assertEqual(2, kind)
+                    self.assertEqual(summary, notification(payload)["summary"])
             finally:
                 peer.close()
 
@@ -591,15 +764,6 @@ assert subprocess.run([browser, "file:///etc/passwd"], timeout=8).returncode == 
                                env=env, capture_output=True, timeout=8)
             self.assertEqual(0, p.returncode, p.stderr)
             self.assertIn(b"no session bus", p.stderr)
-
-    def test_empty_endpoint_launches_directly(self):
-        env = dict(os.environ, MAGICDESK_APPEARANCE_SOCKET="", MAGICDESK_APPEARANCE_TOKEN="", PATH="/unavailable")
-        env.pop("DBUS_SESSION_BUS_ADDRESS", None)
-        p = subprocess.run([str(HELPER), "--", sys.executable, "-c",
-                            "import os;assert 'MAGICDESK_APPEARANCE_SOCKET' not in os.environ"],
-                           env=env, capture_output=True, timeout=8)
-        self.assertEqual(0, p.returncode, p.stderr)
-        self.assertNotIn(b"no session bus", p.stderr)
 
     def test_stalled_provider_cannot_prevent_application_launch(self):
         with preferences() as (env, _), socket.socket(socket.AF_UNIX) as bus:
@@ -649,9 +813,8 @@ assert "<uint32 1>" in p.stdout,p.stdout
                                     env=first, capture_output=True, text=True, timeout=12)
             self.assertEqual(0, result.returncode, result.stderr)
 
-    def test_existing_notification_server_keeps_its_name(self):
-        with preferences() as (env, peers):
-            command = r'''
+    def test_each_name_is_independent_before_start_and_after_takeover(self):
+        command = r'''
 import ctypes, ctypes.util, subprocess, sys
 dbus = ctypes.CDLL(ctypes.util.find_library("dbus-1") or "libdbus-1.so.3")
 dbus.dbus_bus_get.restype = ctypes.c_void_p
@@ -660,31 +823,40 @@ dbus.dbus_bus_request_name.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.
 dbus.dbus_bus_get_unique_name.restype = ctypes.c_char_p
 dbus.dbus_bus_get_unique_name.argtypes = [ctypes.c_void_p]
 bus = dbus.dbus_bus_get(0, None)
-# An installed notification server owns the name before the helper starts (primary, not queued).
-assert bus and dbus.dbus_bus_request_name(bus, b"org.freedesktop.Notifications", 4, None) == 1
-check = r"""
-import subprocess, sys
-def call(*args):
-    p = subprocess.run(["gdbus", "call", "--session", "--timeout", "3", *args], capture_output=True, text=True, timeout=8)
-    assert p.returncode == 0, (p.stdout, p.stderr)
-    return p.stdout
-assert sys.argv[1] in call("--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
-    "--method", "org.freedesktop.DBus.GetNameOwner", "org.freedesktop.Notifications")
-assert "<uint32 1>" in call("--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
-    "--method", "org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
-"""
-subprocess.run([sys.argv[1], "--", sys.executable, "-c", check, dbus.dbus_bus_get_unique_name(bus).decode()],
-               check=True, timeout=12)
+helper, name, timing = sys.argv[1:]
+assert bus
+def claim():
+    assert dbus.dbus_bus_request_name(bus, name.encode(), 6, None) == 1
+def call(dest, path, method, *args):
+    return subprocess.check_output(["gdbus", "call", "--session", "--timeout", "3", "--dest", dest,
+          "--object-path", path, "--method", method, *args], text=True, timeout=6)
+if timing == "before": claim()
+with subprocess.Popen([helper, "--", sys.executable, "-c", "print('ready',flush=True);input()"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as app:
+    try:
+        assert app.stdout.readline().strip() == "ready"
+        if timing == "after": claim()
+        assert dbus.dbus_bus_get_unique_name(bus).decode() in call("org.freedesktop.DBus",
+                "/org/freedesktop/DBus", "org.freedesktop.DBus.GetNameOwner", name)
+        if name == "org.freedesktop.Notifications":
+            assert "<uint32 1>" in call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                    "org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
+        else:
+            assert "MagicDesk" in call("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                    "org.freedesktop.Notifications.GetServerInformation")
+    finally:
+        app.communicate("\\n", timeout=5)
 '''
-            result = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", command, str(HELPER)],
-                                    env=env, capture_output=True, text=True, timeout=20)
-            self.assertEqual(0, result.returncode, result.stderr)
-            peer = peers.get(timeout=5)
-            try:
-                # The portal still served this session; the worker forwarded nothing and ended with the bus.
-                self.assertIsNone(receive_frame(peer))
-            finally:
-                peer.close()
+        for timing in ("before", "after"):
+            for name in ("org.freedesktop.Notifications", "org.freedesktop.portal.Desktop", "org.kde.StatusNotifierWatcher"):
+                with self.subTest(name=name, timing=timing), preferences() as (env, peers):
+                    run = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", command,
+                                          str(HELPER), name, timing], env=env, capture_output=True, text=True, timeout=20)
+                    self.assertEqual(0, run.returncode, run.stderr)
+                    with peers.get(timeout=5) as peer:
+                        if timing == "after" and name == "org.freedesktop.Notifications":
+                            self.assertEqual((4, b""), receive_frame(peer))
+                        self.assertIsNone(receive_frame(peer))
 
     def test_build_excludes_bus_daemon_and_cli_tools(self):
         build = HELPER.parent

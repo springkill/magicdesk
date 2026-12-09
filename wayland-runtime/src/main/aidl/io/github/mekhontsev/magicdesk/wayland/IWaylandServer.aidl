@@ -40,17 +40,17 @@ interface IWaylandServer {
     oneway void notificationAction(int peer, int id, String key);
     /** A notification closed in Android, with a freedesktop closure reason. */
     oneway void notificationClosed(int peer, int id, int reason);
-    /** A host action (HostedTrayItem.ACTIVATE..SCROLL_DOWN) on tray icon {@code id} of helper {@code peer}. */
-    oneway void trayAction(int peer, int id, int action);
-    /** The host is about to show the icon's menu; the application may lay it out again. */
-    oneway void trayMenuShown(int peer, int id);
-    /** The user chose menu entry {@code entry} of the icon's menu. */
-    oneway void trayMenuEvent(int peer, int id, int entry);
+    /** Whether Android dispatched OpenURI request {@code request} of helper {@code peer}. */
+    oneway void uriOpened(int peer, int request, boolean opened);
     oneway void openClient(long request);
     oneway void acceptClient(in ParcelFileDescriptor socket);
     oneway void acceptGuestFiles(in ParcelFileDescriptor socket);
+    oneway void acceptAppearance(in ParcelFileDescriptor socket);
     oneway void setShellOutput(long owner, int width, int height);
     oneway void releaseShell(long owner);
     oneway void configureShell(long owner, long surface, long revision, int x, int y, int width, int height);
     oneway void publishToplevel(long owner, long id, String title, String appId, boolean active, boolean maximized, boolean fullscreen, boolean minimized, boolean removed);
+    oneway void trayAction(int peer, int id, int action);
+    oneway void trayMenuShown(int peer, int id);
+    oneway void trayMenuEvent(int peer, int id, int entry);
 }

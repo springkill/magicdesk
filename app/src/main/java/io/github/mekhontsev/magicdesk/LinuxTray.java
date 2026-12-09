@@ -96,7 +96,8 @@ final class LinuxTray {
 
         /** The user chose an entry of the menu the helper last reported. */
         void choose(int entry) {
-            if (live() && menu != null && menu.entries().stream().anyMatch(each -> each.id() == entry))
+            if (live() && menu != null && menu.entries().stream().anyMatch(each -> each.id() == entry
+                    && each.has(HostedTrayMenu.ENABLED) && !each.has(HostedTrayMenu.SUBMENU | HostedTrayMenu.SEPARATOR)))
                 owner.replies.menuEvent(key.peer(), key.id(), entry);
         }
     }
@@ -173,7 +174,10 @@ final class LinuxTray {
 
     void menu(int peer, HostedTrayMenu menu) {
         final Icon icon = ICONS.get(new Key(session, peer, menu.item()));
-        if (icon != null) icon.menu = menu;
+        if (icon != null && !menu.equals(icon.menu)) {
+            icon.menu = menu;
+            changed();
+        }
     }
 
     /** The helper ended: nothing can receive this peer's actions any more. */

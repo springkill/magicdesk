@@ -9,27 +9,6 @@
     <string name="confirm_restart_title">Restart the device?</string>
     <string name="confirm_power_message">The Desktop closes first. Unsaved work in open apps may be lost.</string>
     <string name="confirm_shut_down_title">Shut down the device?</string>
-    <string name="start_detail_settings">Android settings</string>
-    <string name="settings_page_wifi">Wi-Fi</string>
-    <string name="settings_page_bluetooth">Bluetooth</string>
-    <string name="settings_page_network">Network and internet</string>
-    <string name="settings_page_display">Display</string>
-    <string name="settings_page_sound">Sound and vibration</string>
-    <string name="settings_page_notifications">App notifications</string>
-    <string name="settings_page_battery">Battery</string>
-    <string name="settings_page_apps">Installed apps</string>
-    <string name="settings_page_default_apps">Default apps</string>
-    <string name="settings_page_storage">Storage</string>
-    <string name="settings_page_language">Languages</string>
-    <string name="settings_page_keyboard">On-screen keyboard</string>
-    <string name="settings_page_physical_keyboard">Physical keyboard</string>
-    <string name="settings_page_date">Date and time</string>
-    <string name="settings_page_accessibility">Accessibility</string>
-    <string name="settings_page_location">Location</string>
-    <string name="settings_page_security">Security</string>
-    <string name="settings_page_about">About device</string>
-    <string name="settings_page_developer">Developer options</string>
-    <string name="settings_page_vpn" translatable="false">VPN</string>
     <string name="phone_desktop_label">MagicDesk Desktop</string>
     <string name="phone_desktop_short_label">Desktop</string>
     <string name="phone_desktop_shortcut_long_label">Start MagicDesk Desktop</string>

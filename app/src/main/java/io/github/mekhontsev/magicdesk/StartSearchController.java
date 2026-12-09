@@ -47,16 +47,16 @@ final class StartSearchController implements AutoCloseable {
             final Supplier<List<StartMenuEntry>> entries,
             final Listener listener) {
         mContext = context;
+        // Both launcher hosts search the Android settings pages available on the device.
+        mSettings = new AndroidSettingsPages(context);
         mScope = scope;
         mEntries = entries;
         mListener = listener;
         if (scope == StartMenuScope.APPLICATIONS) {
             mWorker = null;
             mFileSearch = null;
-            mSettings = null;
             return;
         }
-        mSettings = new AndroidSettingsPages(context);
         mWorker =
             Executors.newSingleThreadExecutor(runnable -> {
                 final Thread thread = new Thread(
@@ -126,8 +126,8 @@ final class StartSearchController implements AutoCloseable {
         }
         final List<StartSearchRanking.Result> candidates = new ArrayList<>();
         collectEntries(mEntries.get(), candidates);
+        collectSettings(candidates);
         if (mScope == StartMenuScope.DESKTOP) {
-            collectSettings(candidates);
             collectActions(candidates);
         }
         candidates.sort(StartSearchRanking.ORDER);
@@ -137,6 +137,10 @@ final class StartSearchController implements AutoCloseable {
                     mStartFileSearch,
                     FILE_SEARCH_DEBOUNCE_MILLIS);
         }
+    }
+
+    boolean hasResults() {
+        return !mLocalResults.isEmpty() || !mFileResults.isEmpty();
     }
 
     List<StartMenuEntry> results(final int limit) {
@@ -183,8 +187,8 @@ final class StartSearchController implements AutoCloseable {
     private void collectEntries(final List<StartMenuEntry> entries, final List<StartSearchRanking.Result> candidates) {
         final Set<AppLaunchTarget> targets = new LinkedHashSet<>();
         for (final StartMenuEntry entry : entries) {
-            // Desktop search lists each settings page once, ranked by its own launch history.
-            if (mSettings != null && entry.recent != null
+            // Search lists each settings page once, ranked by its own launch history.
+            if (entry.recent != null
                     && AndroidSettingsPages.isPage(entry.recent.shortcut(), entry.recent.sourcePath())) {
                 continue;
             }

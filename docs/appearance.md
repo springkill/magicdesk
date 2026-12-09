@@ -379,20 +379,18 @@ volume. Which icons are hidden is a tray preference, not part of the theme. The 
 reuses the Control Center's observations and starts no service of its own.
 [Grouped Dock](themes/grouped-dock.json) combines these options.
 
-`composition.start` declares the ordered application `sections` of Start
-(`recent`, `android`, `magicdesk`, `termux`, `linux`), `presentation` (`grid`,
-`list`), `navigation` (`scroll`, `pages`; default `scroll`), `tileWidthDp` (80-200;
-preferred column width), `iconSizeDp` (24-64), and `gapDp` (0-24). `android` is
-required and sections cannot repeat. `recent` shows one row of recently launched
-entries, `magicdesk` holds MagicDesk's own tools, and `linux` adds one section per
-installed Linux environment. A source that is not listed stays searchable; empty
-sections are omitted, and Desktop-folder commands follow the listed sections.
-Columns adapt to width and icon bounds; page capacity uses the measured viewport and
-row height, including themed text. There is no fixed row count. Both presentations
-recycle visible rows and retain the shared catalog, profile identity, search,
+`composition.start` declares ordered `sections`, `presentation` (`grid`, `list`), `navigation` (`scroll`, `pages`; default
+`scroll`), `tileWidthDp` (80-200; preferred column width), `iconSizeDp` (24-64), and
+`gapDp` (0-24). Use `apps` for the combined catalog or list individual sources:
+`android`, `magicdesk`, `termux`, `linux`, and `shortcuts`. Workbench uses the
+individual sources. Add `recent`, `running`, and `tools` as needed; sections
+cannot repeat. Hiding a source does not remove it from search. Both launcher
+hosts also search Android settings pages available on the device. Grid and list use
+recycled visible entries. Columns adapt to width and icon bounds; page capacity
+uses the measured viewport and cell height, including themed text. There is no
+fixed row count. Both retain the shared catalog, profile identity, search,
 context actions and launch destinations. Desktop Start ends with Settings and a
-power menu (lock, phone screen and touchpad on an external display, exit Desktop);
-the fullscreen Start on the phone keeps a Running page instead.
+power menu (lock, phone screen and touchpad on an external display, exit Desktop).
 
 ## Resources
 

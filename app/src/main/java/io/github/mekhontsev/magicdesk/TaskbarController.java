@@ -1473,7 +1473,19 @@ final class TaskbarController {
 
     private static List<ContextTarget.Entry> linuxEntries(LinuxTray.Icon icon) {
         final io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu menu = icon.menu();
-        return menu == null ? List.of() : LinuxTrayMenus.entries(menu, icon::choose);
+        return menu == null ? List.of() : contextEntries(LinuxTrayMenus.entries(menu, icon::choose));
+    }
+
+    /** The shell's context menus show a Linux tray menu's entries with the same structure. */
+    private static List<ContextTarget.Entry> contextEntries(List<LinuxTrayMenus.Entry> entries) {
+        final List<ContextTarget.Entry> result = new ArrayList<>(entries.size());
+        for (LinuxTrayMenus.Entry entry : entries) {
+            result.add(entry.separator() ? ContextTarget.Entry.SEPARATOR
+                    : new ContextTarget.Entry(entry.label(), entry.enabled(), entry.action(),
+                            ContextTarget.Entry.Mark.valueOf(entry.mark().name()),
+                            contextEntries(entry.children())));
+        }
+        return result;
     }
 
     private ImageButton taskbarButton(

@@ -1,5 +1,5 @@
 #pragma once
-#include <dbus/dbus.h>
+#include "bus_service.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -25,7 +25,7 @@ typedef struct {
 typedef int (*MdNotify)(void *owner, const MdNotification *notification);
 typedef int (*MdNotifyClose)(void *owner, uint32_t id);
 typedef struct {
-    DBusConnection *bus; uint32_t next;
+    MdBusService service; uint32_t next;
     MdNotify notify; MdNotifyClose close; void *owner;
 } MdNotifications;
 

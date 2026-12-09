@@ -80,6 +80,8 @@ public final class DesktopNotificationListenerService extends NotificationListen
         final boolean hasContentIntent;
         final boolean clearable;
         final boolean ongoing;
+        /** Android's group key, or empty for an ungrouped notification. */
+        final String group;
         final boolean groupSummary;
         final boolean progress;
         final boolean matchesInterruptionFilter;
@@ -90,7 +92,7 @@ public final class DesktopNotificationListenerService extends NotificationListen
                 final String source, final String title, final String text, final long postTime,
                 final int importance, final int notificationFlags,
                 final boolean hasContentIntent, final boolean clearable, final boolean ongoing,
-                final boolean groupSummary, final boolean progress,
+                final String group, final boolean groupSummary, final boolean progress,
                 final boolean matchesInterruptionFilter, final Icon icon,
                 final List<ActionEntry> actions) {
             this.key = key;
@@ -106,6 +108,7 @@ public final class DesktopNotificationListenerService extends NotificationListen
             this.hasContentIntent = hasContentIntent;
             this.clearable = clearable;
             this.ongoing = ongoing;
+            this.group = group;
             this.groupSummary = groupSummary;
             this.progress = progress;
             this.matchesInterruptionFilter = matchesInterruptionFilter;
@@ -122,6 +125,8 @@ public final class DesktopNotificationListenerService extends NotificationListen
                     && hasContentIntent == other.hasContentIntent
                     && clearable == other.clearable
                     && ongoing == other.ongoing
+                    && TextUtils.equals(group, other.group)
+                    && TextUtils.equals(source, other.source)
                     && groupSummary == other.groupSummary
                     && progress == other.progress
                     && sameActions(actions, other.actions);
@@ -132,7 +137,7 @@ public final class DesktopNotificationListenerService extends NotificationListen
             boolean nextMatches = ranking.matchesInterruptionFilter();
             if (importance == nextImportance && matchesInterruptionFilter == nextMatches) return this;
             return new Entry(key, packageName, userId, appName, source, title, text, postTime, nextImportance,
-                    notificationFlags, hasContentIntent, clearable, ongoing, groupSummary, progress,
+                    notificationFlags, hasContentIntent, clearable, ongoing, group, groupSummary, progress,
                     nextMatches, icon, actions);
         }
 
@@ -432,43 +437,18 @@ public final class DesktopNotificationListenerService extends NotificationListen
         }
     }
 
-    /** Dismisses several clearable notifications, such as one application's group. */
-    static boolean dismissNotifications(final List<String> keys) {
-        final DesktopNotificationListenerService service;
-        final List<Entry> clearable = new ArrayList<>();
-        synchronized (LOCK) {
-            service = sInstance.get();
-            if (service == null) return false;
-            for (final String key : keys) {
-                final Entry entry = ENTRIES.get(key);
-                if (entry != null && entry.clearable) clearable.add(entry);
-            }
-        }
-        if (clearable.isEmpty()) return false;
-        try {
-            service.cancelNotifications(clearable.stream().map(entry -> entry.key).toArray(String[]::new));
-        } catch (RuntimeException e) {
-            Log.w(TAG, "failed to dismiss notifications", e);
-            return false;
-        }
-        synchronized (LOCK) {
-            if (sInstance.get() == service) {
-                for (final Entry entry : clearable) {
-                    if (ENTRIES.remove(entry.key, entry)) UNREAD_KEYS.remove(entry.key);
-                }
-            }
-        }
-        dispatchSnapshot();
-        return true;
+    static boolean clearAllNotifications() {
+        return dismissNotifications(null);
     }
 
-    static boolean clearAllNotifications() {
+    static boolean dismissNotifications(final List<Entry> selection) {
         final DesktopNotificationListenerService service;
         final List<Entry> clearable;
         synchronized (LOCK) {
             service = sInstance.get();
             if (service == null) return false;
-            clearable = ENTRIES.values().stream().filter(entry -> entry.clearable).toList();
+            clearable = (selection == null ? ENTRIES.values() : selection).stream()
+                    .filter(entry -> entry.clearable && ENTRIES.get(entry.key) == entry).toList();
         }
         try {
             if (clearable.isEmpty()) return true;

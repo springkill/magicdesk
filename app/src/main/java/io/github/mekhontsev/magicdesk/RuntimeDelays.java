@@ -10,15 +10,13 @@ public final class RuntimeDelays {
     private static volatile String sLastReason = "none";
     public enum Reason {
         INPUT_GESTURE,
+        NOTIFICATION_EXPIRY,
+        NOTIFICATION_PACING,
         SUPERVISOR_BACKOFF,
         VENDOR_COMMAND_SETTLE,
         WATCHDOG_TICK,
         STREAM_HEARTBEAT,
-        WORKING_STATE_REFRESH,
-        /** Android drops an application's notification updates above its enqueue rate. */
-        NOTIFICATION_PACING,
-        /** A Linux notification's own expiry timeout. */
-        NOTIFICATION_EXPIRY
+        WORKING_STATE_REFRESH
     }
 
     private RuntimeDelays() {

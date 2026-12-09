@@ -50,7 +50,7 @@
         "components": [ { "type": "tasks", "indicator": "dot" }, { "type": "open_tasks", "widthDp": 48 } ]
       }
     ],
-    "start": { "sections": ["recent", "android", "magicdesk", "termux", "linux"], "presentation": "grid", "navigation": "pages", "tileWidthDp": 96, "iconSizeDp": 48, "gapDp": 8 }
+    "start": { "sections": ["apps", "recent", "running", "tools"], "presentation": "grid", "navigation": "pages", "tileWidthDp": 96, "iconSizeDp": 48, "gapDp": 8 }
   },
   "controls": {
     "action_button": {

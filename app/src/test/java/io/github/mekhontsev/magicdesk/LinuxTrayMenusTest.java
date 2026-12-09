@@ -6,7 +6,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import io.github.mekhontsev.magicdesk.ContextTarget.Entry;
+import io.github.mekhontsev.magicdesk.LinuxTrayMenus.Entry;
 import io.github.mekhontsev.magicdesk.hosted.HostedTrayMenu;
 
 import java.util.ArrayList;

@@ -11,8 +11,6 @@ import android.database.ContentObserver;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
-import android.net.ConnectivityManager;
-import android.net.NetworkCapabilities;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
 import android.os.Handler;
@@ -41,7 +39,6 @@ import java.util.function.Consumer;
  */
 final class SystemControls {
     private static final String TAG = "MagicDeskControls";
-    private static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
 
     enum Network { NONE, WIFI, CELLULAR, ETHERNET, OTHER }
 
@@ -83,7 +80,10 @@ final class SystemControls {
     private final ExecutorService mDeviceWorker =
             Executors.newSingleThreadExecutor(r -> new Thread(r, "MagicDeskControlsDevices"));
     private final List<Listener> mListeners = new ArrayList<>();
-    private final ConnectivityManager mConnectivity;
+    // The default route and media stream come from the owners the workspace controls use.
+    private final DesktopNetworkStatus mRoutes;
+    private final DesktopMediaVolume mMedia;
+    private final UiSubscriptions mShared = new UiSubscriptions();
     private final AudioManager mAudio;
     private final WifiManager mWifi;
     private final NotificationManager mNotifications;
@@ -108,6 +108,7 @@ final class SystemControls {
     private float mBrightnessMaximum;
     private int mBrightnessDisplay = android.view.Display.DEFAULT_DISPLAY;
     private boolean mObserving;
+    private boolean mStarting;
     private boolean mSignalRegistered;
     private boolean mTorchRegistered;
 
@@ -138,16 +139,6 @@ final class SystemControls {
         }
     }
 
-    private final ConnectivityManager.NetworkCallback mNetworkCallback = new ConnectivityManager.NetworkCallback() {
-        @Override public void onCapabilitiesChanged(android.net.Network network, NetworkCapabilities capabilities) {
-            final Network kind = classify(capabilities);
-            mMain.post(() -> { if (kind != mNetwork) { mNetwork = kind; refreshPrivileged(); } });
-        }
-        @Override public void onLost(android.net.Network network) {
-            mMain.post(() -> { mNetwork = Network.NONE; refreshPrivileged(); });
-        }
-    };
-
     private final CameraManager.TorchCallback mTorchCallback = new CameraManager.TorchCallback() {
         @Override public void onTorchModeChanged(String cameraId, boolean enabled) {
             if (cameraId.equals(mTorchCamera)) { mFlashlightOn = enabled; notifyChanged(); }
@@ -161,7 +152,8 @@ final class SystemControls {
 
     private SystemControls(Context context) {
         mContext = context;
-        mConnectivity = context.getSystemService(ConnectivityManager.class);
+        mRoutes = new DesktopNetworkStatus(context);
+        mMedia = new DesktopMediaVolume(context);
         mAudio = context.getSystemService(AudioManager.class);
         mWifi = context.getSystemService(WifiManager.class);
         mNotifications = context.getSystemService(NotificationManager.class);
@@ -170,14 +162,23 @@ final class SystemControls {
         mUiMode = context.getSystemService(UiModeManager.class);
     }
 
-    static Network classify(NetworkCapabilities capabilities) {
-        if (capabilities == null || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-            return Network.NONE;
-        }
-        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return Network.ETHERNET;
-        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return Network.WIFI;
-        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return Network.CELLULAR;
-        return Network.OTHER;
+    /** The tray's network kind for the shared default-route state; an unknown route shows as none. */
+    static Network network(DesktopNetworkStatus.Link link) {
+        return switch (link) {
+            case UNKNOWN, OFFLINE -> Network.NONE;
+            case WIFI -> Network.WIFI;
+            case CELLULAR -> Network.CELLULAR;
+            case ETHERNET -> Network.ETHERNET;
+            case OTHER -> Network.OTHER;
+        };
+    }
+
+    private void onRouteChanged(DesktopNetworkStatus.Link link) {
+        final Network kind = network(link);
+        if (kind == mNetwork) return;
+        mNetwork = kind;
+        // The Wi-Fi name and mobile data state depend on the route; start() reads them once.
+        if (!mStarting) refreshPrivileged();
     }
 
     /** Subscribes on the main thread; observation starts with the first listener. */
@@ -202,14 +203,17 @@ final class SystemControls {
     private void start() {
         mObserving = true;
         mTelephony = dataSubscriptionTelephony(mContext.getSystemService(TelephonyManager.class));
-        if (mConnectivity != null) {
-            final android.net.Network active = mConnectivity.getActiveNetwork();
-            mNetwork = classify(active == null ? null : mConnectivity.getNetworkCapabilities(active));
-            mConnectivity.registerDefaultNetworkCallback(mNetworkCallback);
+        mStarting = true;
+        try {
+            mShared.start(scope -> {
+                mRoutes.observe(scope, this::onRouteChanged);
+                mMedia.observe(scope, level -> { if (!mStarting) notifyChanged(); });
+            });
+        } finally {
+            mStarting = false;
         }
         final IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
-        filter.addAction(VOLUME_CHANGED_ACTION);
         filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
         filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         filter.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
@@ -242,10 +246,7 @@ final class SystemControls {
 
     private void stop() {
         mObserving = false;
-        if (mConnectivity != null) {
-            try { mConnectivity.unregisterNetworkCallback(mNetworkCallback); }
-            catch (IllegalArgumentException ignored) { /* Already unregistered by the platform. */ }
-        }
+        mShared.stop();
         mContext.unregisterReceiver(mReceiver);
         mContext.getContentResolver().unregisterContentObserver(mSettingsObserver);
         if (mSignalRegistered) {

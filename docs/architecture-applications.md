@@ -1111,12 +1111,10 @@ from Control Panel without acquiring HOME or requiring Desktop.
 `PhoneHomeActivity` and an unassigned secondary HOME use that ordinary
 launcher controller without creating Desktop. Each Start owns its view, query,
 page, selection and focus; multiple Starts can be visible at once.
-`StartSections` groups the catalog by source (Android, MagicDesk, Termux, one section
-per Linux environment, then Desktop-folder commands) in the theme's order, and the
-body recycles whole rows: section headers and rows of tiles. The MagicDesk section
-adds the Desktop host's tools that are not launcher activities; the capture page
-replaces the Start contents until Back. Desktop Start ends with Settings and a power
-menu built from `DesktopControlsController.powerActions()`. Desktop progress
+Desktop Start's Apps and Tools pages add the Desktop host's tools that are not
+launcher activities; the capture page replaces the Start contents until Back.
+Desktop Start ends with Settings and a power menu built from
+`DesktopControlsController.powerActions()`. Desktop progress
 messages are not shown; failed actions are reported in a toast and errors are also
 recorded in diagnostics. Recent is
 owned by `StartMenuContent`, not its host: `RecentLaunchScope` selects global
@@ -1200,7 +1198,7 @@ Metadata discovery does not load image files. Decoding runs on an artwork worker
 and renderers read immutable bitmap snapshots. Completion updates only the
 subscribed image or task presentation, without rebuilding lists. Binding adds
 no synchronous file or command I/O and requires neither Desktop nor an X server.
-See [X11 applications](x11.md#applications) for the bounded PNG lookup policy.
+See [X11 applications](x11.md#applications) for the shared artwork lookup policy.
 
 `LauncherExports` exposes saved Linux catalog entries to Android launchers.
 The build-only `launcher-template` module supplies one unsigned Activity APK;

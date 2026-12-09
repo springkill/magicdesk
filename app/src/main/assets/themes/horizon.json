@@ -46,7 +46,7 @@
         ]
       }
     ],
-    "start": { "sections": ["recent", "android", "magicdesk", "termux", "linux"], "presentation": "grid", "navigation": "scroll", "tileWidthDp": 96, "iconSizeDp": 40, "gapDp": 4 }
+    "start": { "sections": ["apps", "recent", "running", "tools"], "presentation": "grid", "navigation": "scroll", "tileWidthDp": 96, "iconSizeDp": 40, "gapDp": 4 }
   },
   "controls": {
     "action_button": {

@@ -24,6 +24,8 @@ final class X11LaunchSpec {
     private final String shell;
     final java.util.Map<String, String> environment;
     final java.util.List<String> arguments;
+    /** GTK's scale for a whole desktop; empty for application sessions, which publish it through XSettings. */
+    private final String toolkitScale;
 
     X11LaunchSpec(String apk, String nativeLibraryDirectory, String hostPackage, String executorPackage,
             String runtimeParent, String temporaryDirectory, String keyboardDirectory, boolean sharedFiles,
@@ -37,6 +39,7 @@ final class X11LaunchSpec {
         this.fileEnvironment = fileEnvironment;
         this.shell = shell;
         this.renderer = java.util.Objects.requireNonNull(renderer);
+        toolkitScale = application ? "" : desktopToolkitScale(dpi);
         appearance = new LinuxAppearanceLaunch(nativeLibraryDirectory, application, !fileEnvironment.isEmpty(), colorScheme);
         guestFiles = new HostedGuestFiles(nativeLibraryDirectory, !fileEnvironment.isEmpty());
         token = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
@@ -92,10 +95,25 @@ final class X11LaunchSpec {
                 + " MAGICDESK_X11_TMPDIR=" + q(temporaryDirectory)
                 + guestFiles.exports()
                 + appearance.exports()
+                + toolkitScale
                 + (endpoint.isEmpty() ? "" : " MAGICDESK_GRAPHICS_ENDPOINT=" + q(endpoint)
                         + " MAGICDESK_X11_AUTHORITY=" + q(stdin.trim()))
                 + "\n" + (fileEnvironment.isEmpty() ? LinuxAutomationEnvironment.command(appearance.command(command, shell), shell)
                         : appearance.command(command, shell));
+    }
+
+    /**
+     * A whole desktop runs its own settings daemon, whose default window scale is 1, so the
+     * session would draw at the X server's pixels however dense the display is. GDK_SCALE takes
+     * precedence over that daemon's window scale and multiplies the font DPI it publishes, so
+     * fonts keep their proportion to widgets. Unlike an application session, a desktop cannot
+     * receive the fractional remainder as font DPI, so the integer scale rounds up from a
+     * quarter: a 27-inch 4K display at Android's 1.33 is too small at 1. The scale is fixed when
+     * the session starts.
+     */
+    static String desktopToolkitScale(int dpi) {
+        int scale = Math.max(1, (dpi + 72) / 96);
+        return scale == 1 ? "" : " GDK_SCALE=" + scale;
     }
 
     static byte[] authority(byte[] cookie) {

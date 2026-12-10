@@ -93,4 +93,22 @@ public final class X11LaunchSpecTest {
         assertThrows(IllegalArgumentException.class, () -> spec.clientCommand("0", " "));
         assertThrows(IllegalArgumentException.class, () -> X11LaunchSpec.authority(new byte[15]));
     }
+
+    @Test public void wholeDesktopScalesItsToolkitWithTheDisplay() {
+        assertEquals("", X11LaunchSpec.desktopToolkitScale(96));
+        assertEquals("", X11LaunchSpec.desktopToolkitScale(119));
+        assertEquals("a 27-inch 4K display at Android's 1.33", " GDK_SCALE=2", X11LaunchSpec.desktopToolkitScale(128));
+        assertEquals(" GDK_SCALE=2", X11LaunchSpec.desktopToolkitScale(192));
+        assertEquals(" GDK_SCALE=2", X11LaunchSpec.desktopToolkitScale(215));
+        assertEquals(" GDK_SCALE=3", X11LaunchSpec.desktopToolkitScale(216));
+        X11LaunchSpec desktop = new X11LaunchSpec("/app.apk", "/lib", "host", "executor", "/runtime", "/tmp", "/xkb",
+                false, 192, false, "", "/bin/sh", 0, io.github.mekhontsev.magicdesk.hosted.HostedRenderer.AUTOMATIC);
+        assertTrue(desktop.clientCommand("0", "xfce4-session").startsWith("export DISPLAY=':0'"));
+        assertTrue(desktop.clientCommand("0", "xfce4-session").contains(" GDK_SCALE=2\n"));
+        assertFalse("the server stays unscaled", desktop.serverCommand.contains("GDK_SCALE"));
+        X11LaunchSpec application = new X11LaunchSpec("/app.apk", "/lib", "host", "executor", "/runtime", "/tmp", "/xkb",
+                false, 192, true, "", "/bin/sh", 0, io.github.mekhontsev.magicdesk.hosted.HostedRenderer.AUTOMATIC);
+        assertFalse("applications follow the server's live XSettings",
+                application.clientCommand("0", "gedit").contains("GDK_SCALE"));
+    }
 }

@@ -103,7 +103,7 @@ X 服务器改动在 `vendor/magicdesk-x11`（fork：`springkill/magicdesk-x11`�
 | --- | --- |
 | 1.1 设置模型 | 完成：`DisplayConnectionLayout`，设置「接入显示器时」 |
 | 1.2 启动编排 | 完成：外接屏先、内置屏后；Linux 走 `LinuxDesktopDisplayLaunch`；拔出显示器时整桌面查看器分离（会话保留） |
-| 1.3 整屏桌面缩放 | 待开始 |
+| 1.3 整屏桌面缩放 | 完成：整屏会话按启动显示器传 `GDK_SCALE`（≥1.25 进位）；平板与 4K 上 Xfce 图标、面板、字体比例正确 |
 | 1.4 第一期验证 | 进行中：平板上用叠加显示器验证了 Linux+桌面、桌面+桌面、锁屏插入后桌面+Linux；拔出后 Linux 查看器不再盖住内置屏 |
 | 2.1 X 服务器多显示器 | 待开始 |
 | 2.2 宿主扩展桌面 | 待开始 |

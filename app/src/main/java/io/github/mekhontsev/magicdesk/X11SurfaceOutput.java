@@ -4,11 +4,20 @@ import android.view.Surface;
 import io.github.mekhontsev.magicdesk.x11.X11Session;
 
 final class X11SurfaceOutput implements HostedShellOutput {
+    /** Receives each new Surface's size in pixels. */
+    interface SizeListener { void sized(int width, int height); }
+
     private final X11Session.Output output;
+    private final SizeListener sized;
 
-    X11SurfaceOutput(X11Session.Output output) { this.output = output; }
+    X11SurfaceOutput(X11Session.Output output) { this(output, null); }
 
-    @Override public void setSurface(Surface surface, int width, int height) { output.setSurface(surface, width, height); }
+    X11SurfaceOutput(X11Session.Output output, SizeListener sized) { this.output = output; this.sized = sized; }
+
+    @Override public void setSurface(Surface surface, int width, int height) {
+        output.setSurface(surface, width, height);
+        if (surface != null && sized != null) sized.sized(width, height);
+    }
     @Override public void focus() { output.focus(); }
     @Override public void blur() { output.blur(); }
     @Override public java.util.concurrent.CompletableFuture<Void> present(Surface surface, ShellBounds viewport) {

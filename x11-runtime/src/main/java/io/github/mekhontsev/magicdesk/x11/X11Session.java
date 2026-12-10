@@ -140,6 +140,8 @@ public final class X11Session implements AutoCloseable {
                     output.frameAvailable = -1;
                     if (output.parent != null) nativeBindDependents(nativeHandle, output.id, output.window, output.parent.id);
                     else nativeBind(nativeHandle, output.id, output.window);
+                    if (output.monitored()) nativeMonitor(nativeHandle, output.id, output.monitor.left,
+                            output.monitor.top, output.monitor.right, output.monitor.bottom, output.primaryMonitor);
                     if (!output.borrowed() && output.width > 0) nativeResize(nativeHandle, output.id, output.window, output.width, output.height);
                 }
                 return null;
@@ -456,6 +458,8 @@ public final class X11Session implements AutoCloseable {
         private Cursor cursor = Cursor.DEFAULT;
         private boolean cursorPending;
         private Output parent, dependents;
+        private android.graphics.Rect monitor = new android.graphics.Rect();
+        private boolean primaryMonitor;
         private java.util.function.Consumer<X11FamilyGeometry> geometryListener;
 
         private Output(int id, int window, boolean shellOutput) { this.id = id; this.window = window; this.shellOutput = shellOutput; }
@@ -463,6 +467,26 @@ public final class X11Session implements AutoCloseable {
         public long windowId() { return Integer.toUnsignedLong(window); }
 
         private boolean borrowed() { return shellOutput || parent != null; }
+        private boolean monitored() { return window == 0 && !borrowed() && !monitor.isEmpty(); }
+
+        /**
+         * Shows this whole-screen view as one monitor of an extended X screen, in root
+         * pixels. The root becomes the bounding box of every monitor; an empty rectangle
+         * returns this view to sizing the root from its own Surface.
+         */
+        public void setMonitor(android.graphics.Rect bounds, boolean primary) {
+            var value = new android.graphics.Rect(java.util.Objects.requireNonNull(bounds));
+            if (!value.isEmpty() && (value.left < 0 || value.top < 0 || value.right > 16384 || value.bottom > 16384))
+                throw new IllegalArgumentException("Invalid X11 monitor rectangle");
+            if (value.isEmpty()) value.setEmpty();
+            if (window != 0 || borrowed()) throw new IllegalStateException("Only a whole-screen view can be a monitor");
+            post(() -> {
+                if (released || (monitor.equals(value) && primaryMonitor == primary)) return;
+                monitor = value;
+                primaryMonitor = primary && !value.isEmpty();
+                if (connected) nativeMonitor(nativeHandle, id, value.left, value.top, value.right, value.bottom, primaryMonitor);
+            });
+        }
 
         /** A single borrowed dependent presentation. Closing it restores the parent's complete family. */
         public Output borrowDependents(java.util.function.Consumer<X11FamilyGeometry> listener) {
@@ -719,6 +743,7 @@ public final class X11Session implements AutoCloseable {
     private static native void nativeShell(long handle, int owner, int width, int height);
     private static native void nativePresent(long handle, int output, int window, int serial, int left, int top, int right, int bottom);
     private static native void nativeResize(long handle, int output, int window, int width, int height);
+    private static native void nativeMonitor(long handle, int output, int left, int top, int right, int bottom, boolean primary);
     private static native void nativePointer(long handle, int output, int window, float x, float y, int button, boolean down);
     private static native void nativeScroll(long handle, int output, int window, float x, float y, float horizontal, float vertical);
     private static native void nativeTouch(long handle, int output, int window, int contact, int phase, float x, float y, float pressure);

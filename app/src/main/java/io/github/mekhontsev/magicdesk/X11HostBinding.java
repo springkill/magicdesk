@@ -21,6 +21,8 @@ final class X11HostBinding implements X11Sessions.Listener {
     private X11WindowManagement.Request fullscreenRequest;
     private long window;
     private boolean closed;
+    private X11ExtendedDesktop extension;
+    private int surfaceWidth, surfaceHeight;
 
     X11HostBinding(HostedViewerActivity activity, HostedSurfaceView surface, X11Sessions.Session session,
             long window, boolean application, Runnable changed) {
@@ -50,7 +52,7 @@ final class X11HostBinding implements X11Sessions.Listener {
         if (present && output == null) {
             try {
                 output = session.openOutput(window);
-                surface.bind(new X11SurfaceOutput(output));
+                surface.bind(new X11SurfaceOutput(output, this::surfaceSized));
                 surface.gamepads(session.execution.gamepads());
                 exchange = new HostedContentExchange(activity, surface, new X11ContentExchange(activity, session, output));
                 if (window != 0) family = new HostedFamilyWindows(activity, surface, new HostedFamilyWindows.Backend() {
@@ -90,6 +92,36 @@ final class X11HostBinding implements X11Sessions.Listener {
         updateExchangeFocus();
         updateWindowControl();
         if (family != null) family.refresh();
+        syncExtension();
+    }
+
+    private void surfaceSized(int width, int height) {
+        surfaceWidth = width;
+        surfaceHeight = height;
+        syncExtension();
+    }
+
+    /** A whole-desktop viewer of an extended session shows its own display's monitor. */
+    private void syncExtension() {
+        if (closed) return;
+        X11ExtendedDesktop next = window == 0 && !application && output != null ? session.extension() : null;
+        if (extension != next) {
+            if (extension != null) extension.detach(this);
+            extension = next;
+        }
+        if (extension != null)
+            extension.attach(this, displayId(), output, surfaceWidth, surfaceHeight, this::updateDensity);
+    }
+
+    private void detachExtension() {
+        var previous = extension;
+        extension = null;
+        if (previous != null) previous.detach(this);
+    }
+
+    private int displayId() {
+        var display = activity.getDisplay();
+        return display == null ? -1 : display.getDisplayId();
     }
 
     private static ShellBounds bounds(io.github.mekhontsev.magicdesk.x11.X11ShellSurface.Rect rect) {
@@ -144,8 +176,12 @@ final class X11HostBinding implements X11Sessions.Listener {
     }
 
     void updateDensity() {
-        if (!closed && !HostedStartupWindow.temporary(activity)) session.hostDensity(this,
-                HostedUiScale.resolve(activity), activity.getDisplay().getDisplayId(), activity.hasWindowFocus());
+        if (closed || HostedStartupWindow.temporary(activity)) return;
+        syncExtension();
+        int display = activity.getDisplay().getDisplayId();
+        // An extended desktop keeps the primary display's density whichever display has focus.
+        if (extension != null && !extension.ownsDensity(display)) session.releaseDensity(this);
+        else session.hostDensity(this, HostedUiScale.resolve(activity), display, activity.hasWindowFocus());
     }
 
     void focusChanged(boolean focused) {
@@ -180,6 +216,8 @@ final class X11HostBinding implements X11Sessions.Listener {
     private void releaseOutput() {
         var previousFamily = family;
         var previousOutput = output;
+        detachExtension();
+        surfaceWidth = surfaceHeight = 0;
         family = null;
         output = null;
         dependentOutput = null;

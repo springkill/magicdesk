@@ -124,6 +124,10 @@ final class X11Sessions {
     static void forgetLaunchSource(String termuxPackage, String path) {
         for (Session session : list()) session.forgetRecipe(termuxPackage, path);
     }
+    /** Main thread. Extended desktops follow a newly saved display arrangement. */
+    static void arrangementChanged() {
+        for (Session session : list()) if (session.extension != null) session.extension.arrangementChanged();
+    }
     static List<Session> list() { synchronized (SESSIONS) { return new ArrayList<>(SESSIONS.values()); } }
     static int count() { synchronized (SESSIONS) { return SESSIONS.size(); } }
     static void closeAll() { ResourceCleanup.all(list(), Session::close, null); }
@@ -288,6 +292,7 @@ final class X11Sessions {
         @Override public boolean backgroundOutput() { return offscreen.enabled(); }
         @Override public void viewerAttached() { offscreen.close(); }
         private final HostedWindowOwners windowControlOwners = new HostedWindowOwners();
+        private X11ExtendedDesktop extension;
 
         Session(Context context, X11Execution execution, String name, String command,
                 String directory, GraphicalLaunchOptions graphics, float uiScale, String desktopFile, RecentApplicationStore.Entry recipe) {
@@ -539,6 +544,21 @@ final class X11Sessions {
             return binding;
         }
 
+        /** Main thread. The displays this whole desktop spans, or null on one display. */
+        X11ExtendedDesktop extension() { return extension; }
+
+        /** Main thread. Spans this whole desktop across {@code displays}; the first is primary. */
+        X11ExtendedDesktop extend(List<Integer> displays) {
+            if (application) throw new IllegalStateException("Only a whole-desktop session can span displays");
+            if (stopped()) throw new IllegalStateException("X11 session has ended");
+            if (extension != null && extension.displays().equals(displays)) return extension;
+            var previous = extension;
+            extension = new X11ExtendedDesktop(displays);
+            if (previous != null) previous.close();
+            changed();
+            return extension;
+        }
+
         X11Session.Output openOutput(long xid) {
             X11Session current = renderer;
             if (state != State.READY || current == null) throw new IllegalStateException("X11 session is not ready");
@@ -738,7 +758,9 @@ final class X11Sessions {
                 MAIN.removeCallbacks(windowTimeout);
             }
             synchronized (SESSIONS) { SESSIONS.remove(id(), this); }
+            android.util.Log.i("MagicDeskX11", "session " + id() + " " + terminal + (message.isEmpty() ? "" : ": " + message));
             MAIN.post(() -> ResourceCleanup.run(refresh::close, () -> LAUNCHES.remove(id()), notifications::close, tray::close,
+                    () -> { if (extension != null) extension.close(); },
                     presentation::close, offscreen::close,
                     () -> ResourceCleanup.all(list(), Session::changed, null)));
             // Revoke admission first: a delayed RUN_COMMAND request must fail before creating X sockets.

@@ -92,6 +92,9 @@ final class GraphicalSessions {
         void setScale(int percent);
     }
 
+    /** The whole screen of a retained X11 session. */
+    static Application wholeDesktop(X11Sessions.Session session) { return new Application(new X11(session), 0); }
+
     static Application findRecipe(String key) {
         var x11 = X11Sessions.findRecipe(key);
         if (x11 != null) return new Application(new X11(x11.session()), x11.window());

@@ -731,8 +731,9 @@ desktop on display 0.
 setting, a `DisplayConnectionLayout`. It gives the connected display and the
 built-in display one role each: unchanged, Desktop, or a Linux whole-desktop
 entry opened full-screen. Settings offers the role pairs in
-`DisplayConnectionLayout.CHOICES`; one Linux entry on both displays is a
-spanning desktop, not two sessions, and is not offered.
+`DisplayConnectionLayout.CHOICES`. One Linux entry on both displays is a
+single X11 desktop spanning them, not two sessions; see "Extended Desktop" in
+`docs/x11.md`.
 `RuntimeDisplayCoordinator` reports added, changed and removed displays
 separately, and only an addition is a request. The runtime service must already
 be running: Android has no manifest broadcast for display connection. Displays
@@ -761,7 +762,11 @@ source, display placement and full-screen presentation; it needs neither
 Desktop nor HOME. For a qualifying display, each deferral, skip, start and
 failure is recorded in the automation event journal as `display/autoStart`. A
 failed Desktop step also records `DISPLAY-AUTOSTART-001`, a failed Linux step
-`DISPLAY-AUTOSTART-002`. Desktop takes HOME on the new display, so a locked
+`DISPLAY-AUTOSTART-002`. The spanning layout is one step,
+`X11ExtendedDesktop.start` on the connected and built-in displays, and records
+`DISPLAY-AUTOSTART-003` when it fails. After it succeeds and the privileged
+service is ready, display input is acquired for the connected display so the
+pointer can cross between the two viewers. Desktop takes HOME on the new display, so a locked
 phone defers the whole layout to `ACTION_USER_PRESENT`. At unlock the display is
 evaluated again as a new arrival; its removal or the runtime's shutdown cancels
 the deferral.

@@ -18,6 +18,8 @@ public final class ExternalDisplayDesktopAutoStartTest {
                     selfTest, transition, locked, catalogFails, deferDesktop;
             static DisplayConnectionLayout layout;
             static List<String> linuxStarts = new ArrayList<>();
+            static List<String> extended = new ArrayList<>();
+            static List<Integer> inputSelections = new ArrayList<>();
             static Throwable linuxError;
             static List<TaskRepository.ActionCallback> pendingDesktops = new ArrayList<>();
             static List<DesktopDisplayInfo> catalog = new ArrayList<>();
@@ -93,7 +95,8 @@ public final class ExternalDisplayDesktopAutoStartTest {
             }
             static class CompatibilityDiagnostics {
                 static void record(String code, String message, String detail) {
-                    check(code.equals("DISPLAY-AUTOSTART-001") || code.equals("DISPLAY-AUTOSTART-002"),
+                    check(code.equals("DISPLAY-AUTOSTART-001") || code.equals("DISPLAY-AUTOSTART-002")
+                            || code.equals("DISPLAY-AUTOSTART-003"),
                             "diagnostic code");
                     diagnostics++;
                 }
@@ -113,6 +116,21 @@ public final class ExternalDisplayDesktopAutoStartTest {
                     check(context != null, "launch context");
                     linuxStarts.add(displayId + " " + entry);
                     complete.accept(linuxError);
+                }
+            }
+            static class X11ExtendedDesktop {
+                static void start(Context context, String entry, List<Integer> displays,
+                        java.util.function.Consumer<Throwable> complete) {
+                    check(context != null, "extension context");
+                    extended.add(displays + " " + entry);
+                    complete.accept(linuxError);
+                }
+            }
+            static class MagicDeskRuntime {
+                static Object selectInputDisplay(int displayId, TaskRepository.ActionCallback callback) {
+                    inputSelections.add(displayId);
+                    callback.onComplete(new TaskRepository.ActionResult(true, "selected"));
+                    return null;
                 }
             }
             static class TaskCommandQueue { static void execute(Runnable operation) { queue.add(operation); } }
@@ -167,14 +185,14 @@ public final class ExternalDisplayDesktopAutoStartTest {
                         DisplayConnectionLayout.Role.NONE, "");
                 linuxError = null;
                 catalog.clear(); queue.clear(); posted.clear(); started.clear(); journal.clear();
-                linuxStarts.clear(); pendingDesktops.clear();
+                linuxStarts.clear(); pendingDesktops.clear(); extended.clear(); inputSelections.clear();
                 nextResult = new TaskRepository.ActionResult(true, "Desktop opened");
             }
             """;
 
     private static String autoStart() throws Exception {
         return (RuntimeSourceFixture.methods("ExternalDisplayDesktopAutoStart", "onDisplayAdded",
-                        "onDisplayRemoved", "destroy", "qualifies", "evaluate", "runSteps", "refuseDesktop",
+                        "onDisplayRemoved", "destroy", "qualifies", "evaluate", "startExtended", "runSteps", "refuseDesktop",
                         "find", "awaitUnlock", "resumeAfterUnlock", "unregisterUnlockReceiver", "report")
                 + admission() + layout()).replace("org.json.", "");
     }
@@ -184,7 +202,7 @@ public final class ExternalDisplayDesktopAutoStartTest {
         return "record DisplayConnectionLayout(Role external, Role builtIn, String linuxEntry) {\n"
                 + "enum Role { NONE, DESKTOP, LINUX }\n"
                 + "record Step(int displayId, Role role) { }\n"
-                + RuntimeSourceFixture.methods("DisplayConnectionLayout", "active", "steps") + "}\n";
+                + RuntimeSourceFixture.methods("DisplayConnectionLayout", "active", "spansLinux", "steps") + "}\n";
     }
 
     /** The shared admission, run against this fixture's setup, self-test and transition state. */
@@ -479,6 +497,26 @@ public final class ExternalDisplayDesktopAutoStartTest {
                     pendingDesktops.remove(0).onComplete(nextResult); drain();
                     check(started.equals(List.of(wired)), "a stopped runtime started the next display");
 
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, LINUX);
+                    f = new Fixture();
+                    f.onDisplayAdded(7); drain();
+                    check(extended.equals(List.of("[7, 0] /g/xfce.desktop")) && linuxStarts.isEmpty()
+                            && started.isEmpty(), "Linux on both displays was not one extended desktop: " + extended);
+                    check(inputSelections.equals(List.of(7)) && journal.equals(List.of("display=7 Linux desktop extended")),
+                            "the extended desktop did not route input to its primary display: " + journal);
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, LINUX); shellReady = false;
+                    f.onDisplayAdded(7); drain();
+                    check(extended.size() == 1 && inputSelections.isEmpty(),
+                            "an extended desktop required the privileged service or selected input without it");
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, LINUX);
+                    linuxError = new IllegalStateException("only an X11 desktop can span several displays");
+                    f.onDisplayAdded(7); drain();
+                    check(diagnostics == 1 && inputSelections.isEmpty()
+                            && journal.equals(List.of("display=7 only an X11 desktop can span several displays")),
+                            "an extension failure was hidden: " + journal);
+
                     reset(); catalog.add(wired); catalog.add(new DesktopDisplayInfo(0, "phone", false, false));
                     layout = roles(DESKTOP, DESKTOP);
                     f = new Fixture();
@@ -507,14 +545,17 @@ public final class ExternalDisplayDesktopAutoStartTest {
         assertTrue(DisplayConnectionLayout.OFF.steps(9).isEmpty());
         assertThrows(IllegalArgumentException.class, () -> layout.steps(0));
         assertEquals(DisplayConnectionLayout.OFF, DisplayConnectionLayout.CHOICES.get(0));
+        int spanning = 0;
         for (final DisplayConnectionLayout choice : DisplayConnectionLayout.CHOICES.subList(1,
                 DisplayConnectionLayout.CHOICES.size())) {
             assertNotEquals("every choice answers the connection", DisplayConnectionLayout.Role.NONE,
                     choice.external());
-            assertFalse("two Linux roles are one spanning desktop, not two sessions",
-                    choice.external() == DisplayConnectionLayout.Role.LINUX
-                            && choice.builtIn() == DisplayConnectionLayout.Role.LINUX);
+            assertEquals(choice.external() == DisplayConnectionLayout.Role.LINUX
+                    && choice.builtIn() == DisplayConnectionLayout.Role.LINUX, choice.spansLinux());
+            if (choice.spansLinux()) spanning++;
         }
+        assertEquals("one extended Linux desktop choice", 1, spanning);
+        assertFalse(layout.spansLinux());
         final DisplayConnectionLayout desktopOnly = layout.withRolesOf(DisplayConnectionLayout.CHOICES.get(1));
         assertEquals("a later Linux choice keeps the selected entry", layout.linuxEntry(), desktopOnly.linuxEntry());
         assertFalse(desktopOnly.usesLinux());

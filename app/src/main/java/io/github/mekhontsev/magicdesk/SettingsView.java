@@ -748,6 +748,7 @@ final class SettingsView {
 
     static String displayConnectionLabel(final Context context, final DisplayConnectionLayout layout) {
         if (!layout.active()) return context.getString(R.string.settings_display_connection_off);
+        if (layout.spansLinux()) return context.getString(R.string.settings_display_connection_extended);
         return context.getString(R.string.settings_display_connection_roles,
                 displayRoleLabel(context, layout.external()), displayRoleLabel(context, layout.builtIn()));
     }

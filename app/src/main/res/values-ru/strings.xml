@@ -820,6 +820,7 @@
     <string name="settings_display_role_none">Без изменений</string>
     <string name="settings_display_role_desktop">Рабочий стол</string>
     <string name="settings_display_role_linux">Рабочий стол Linux</string>
+    <string name="settings_display_connection_extended">Один рабочий стол Linux на обоих экранах</string>
     <string name="settings_display_connection_no_linux">Рабочий стол Linux не установлен. Сначала установите окружение Linux с сеансом рабочего стола.</string>
     <string name="settings_open_touchpad_automatically">Открывать тачпад автоматически</string>
     <string name="settings_keyboard_on_app_display">Клавиатура на экране приложения</string>

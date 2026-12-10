@@ -91,7 +91,34 @@ final class ExternalDisplayDesktopAutoStart {
             mHandler.post(() -> awaitUnlock(displayId));
             return;
         }
+        if (layout.spansLinux()) {
+            startExtended(layout, displayId);
+            return;
+        }
         runSteps(layout, layout.steps(displayId), 0, displays);
+    }
+
+    /**
+     * Task command queue. One Linux desktop across the arriving display (its primary monitor)
+     * and the built-in display. The pointer crosses between them only while display input is
+     * routed, so the extended desktop selects input on its primary display, as Desktop does
+     * after preparation.
+     */
+    private void startExtended(final DisplayConnectionLayout layout, final int displayId) {
+        Log.i(TAG, "extending the Linux desktop across displays " + displayId + " and 0");
+        X11ExtendedDesktop.start(mContext, layout.linuxEntry(), List.of(displayId, Display.DEFAULT_DISPLAY), error -> {
+            final String detail = error == null ? "Linux desktop extended" : ShellAccess.usefulMessage(error);
+            report(displayId, error == null, detail);
+            if (error != null) {
+                CompatibilityDiagnostics.record("DISPLAY-AUTOSTART-003",
+                        "Could not extend the Linux desktop across the displays", detail);
+                return;
+            }
+            if (mDestroyed || !ShellAccess.isReady()) return;
+            MagicDeskRuntime.selectInputDisplay(displayId, result -> {
+                if (!result.success) report(displayId, false, "input stays unrouted: " + result.message);
+            });
+        });
     }
 
     /**

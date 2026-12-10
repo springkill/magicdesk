@@ -327,6 +327,11 @@ extern "C" JNIEXPORT void JNICALL JNI(X11Session_nativeResize)(JNIEnv*, jclass, 
     lorieOutputResize(((Connection*)ptr)->native, output, window, width, height);
 }
 
+extern "C" JNIEXPORT void JNICALL JNI(X11Session_nativeMonitor)(JNIEnv*, jclass, jlong ptr,
+        jint output, jint left, jint top, jint right, jint bottom, jboolean primary) {
+    lorieOutputMonitor(((Connection*)ptr)->native, output, {left, top, right, bottom}, primary);
+}
+
 extern "C" JNIEXPORT void JNICALL JNI(X11Session_nativePointer)(JNIEnv*, jclass, jlong ptr,
         jint output, jint window, jfloat x, jfloat y, jint button, jboolean down) {
     lorieOutputPointer(((Connection*)ptr)->native, output, window, x, y, button, down);

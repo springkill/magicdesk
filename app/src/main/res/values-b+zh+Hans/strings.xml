@@ -792,6 +792,7 @@
     <string name="settings_display_role_none">不变</string>
     <string name="settings_display_role_desktop">桌面</string>
     <string name="settings_display_role_linux">Linux 桌面</string>
+    <string name="settings_display_connection_extended">Linux 扩展桌面（跨两块屏）</string>
     <string name="settings_display_connection_no_linux">尚未安装 Linux 桌面。请先安装带桌面会话的 Linux 环境。</string>
     <string name="settings_open_touchpad_automatically">自动打开触控板</string>
     <string name="settings_keyboard_on_app_display">在应用所在显示器上显示键盘</string>

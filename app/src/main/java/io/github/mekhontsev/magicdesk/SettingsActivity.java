@@ -656,8 +656,11 @@ public final class SettingsActivity extends Activity
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(260)));
         UiDialogs.builder(this).setTitle(R.string.display_arrangement_title).setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) ->
-                        saveSetting(DisplayProfileStore.saveArrangement(view.arrangement(), set.densities())))
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    final boolean saved = DisplayProfileStore.saveArrangement(view.arrangement(), set.densities());
+                    saveSetting(saved);
+                    if (saved) X11Sessions.arrangementChanged();
+                })
                 .show();
     }
 

@@ -78,6 +78,8 @@ public final class X11HostBindingTest {
                     final Set<Integer> hosts = new HashSet<>();
                     final Map<Long, Object> owners = new HashMap<>();
                     List<X11Session.Window> windows = List.of();
+                    X11ExtendedDesktop extension;
+                    X11ExtendedDesktop extension() { return extension; }
                     X11Session.Output output;
                     X11WindowManagement.Request confirmed;
                     X11WindowManagement.State actual;
@@ -113,7 +115,21 @@ public final class X11HostBindingTest {
                 }
             }
             interface HostedShellOutput { }
-            record X11SurfaceOutput(X11Session.Output output) implements HostedShellOutput { }
+            record X11SurfaceOutput(X11Session.Output output, SizeListener sized) implements HostedShellOutput {
+                interface SizeListener { void sized(int width, int height); }
+                X11SurfaceOutput(X11Session.Output output) { this(output, null); }
+            }
+            static class X11ExtendedDesktop {
+                final List<String> calls = new ArrayList<>();
+                boolean owns = true;
+                Runnable changed;
+                void attach(Object owner, int display, X11Session.Output output, int width, int height, Runnable changed) {
+                    calls.add("attach " + display + " " + width + "x" + height);
+                    this.changed = changed;
+                }
+                void detach(Object owner) { calls.add("detach"); }
+                boolean ownsDensity(int display) { return owns; }
+            }
             static class HostedFamilyWindows {
                 interface Backend {
                     HostedShellOutput borrow(java.util.function.Consumer<HostedFamilyGeometry> changed, java.util.function.Consumer<Throwable> failed);
@@ -238,6 +254,32 @@ public final class X11HostBindingTest {
                 var pending = new X11HostBinding(activity, new HostedSurfaceView(), desktopSession, 0, true, () -> {});
                 pending.close(true);
                 check(desktopSession.serverCloses == 1, "cancelled application startup stops owned session");
+
+                // An extended whole desktop: each viewer reports its output and Surface size,
+                // and only the density owner's display hosts the screen's density.
+                var spanning = new X11Sessions.Session();
+                var extension = new X11ExtendedDesktop();
+                spanning.extension = extension;
+                var spanSurface = new HostedSurfaceView();
+                var spanned = new X11HostBinding(activity, spanSurface, spanning, 0, false, () -> {});
+                check(extension.calls.isEmpty() && spanning.densities.contains(spanned), "no output, no monitor");
+                spanned.refresh(0, true);
+                check(extension.calls.equals(List.of("attach 7 0x0")), "extension attach: " + extension.calls);
+                spanSurface.output.sized().sized(1920, 1080);
+                check(extension.calls.get(1).equals("attach 7 1920x1080"), "surface size not reported: " + extension.calls);
+                extension.owns = false; extension.changed.run();
+                check(!spanning.densities.contains(spanned), "a secondary viewer kept the screen's density");
+                extension.owns = true; spanned.focusChanged(true);
+                check(spanning.densities.contains(spanned), "the density owner did not host density");
+                int calls = extension.calls.size();
+                var spannedWindow = new X11HostBinding(activity, new HostedSurfaceView(), spanning, 31, false, () -> {});
+                spannedWindow.refresh(31, true);
+                check(extension.calls.size() == calls, "an individual window became a monitor: " + extension.calls);
+                spannedWindow.close(false);
+                extension.calls.clear(); spanned.refresh(0, false);
+                check(extension.calls.equals(List.of("detach")), "released output kept its monitor: " + extension.calls);
+                spanned.refresh(0, true); extension.calls.clear(); spanned.close(false);
+                check(extension.calls.equals(List.of("detach")), "closed viewer kept its monitor: " + extension.calls);
 
                 var forcedDesktop = new X11HostBinding(activity, new HostedSurfaceView(), desktopSession, 0, false, () -> {});
                 check(!forcedDesktop.requestClose(true) && desktopSession.serverCloses == 2, "explicit force stops whole session");

@@ -12,8 +12,9 @@ import org.json.JSONObject;
  *
  * <p>The external display and the built-in display each take one role. A Linux
  * role opens {@link #linuxEntry}, a guest desktop entry whose graphics mode is a
- * whole desktop, full-screen on that display. The layout only describes the
- * request; admission, ordering and failures belong to the auto-start.
+ * whole desktop, full-screen on that display. Linux on both displays is one desktop
+ * spanning them, not two sessions. The layout only describes the request; admission,
+ * ordering and failures belong to the auto-start.
  */
 record DisplayConnectionLayout(Role external, Role builtIn, String linuxEntry) {
     enum Role {
@@ -33,15 +34,15 @@ record DisplayConnectionLayout(Role external, Role builtIn, String linuxEntry) {
 
     /**
      * The role pairs Settings offers, {@link #OFF} first. The external display always takes a
-     * role: the layout answers a connection. Two Linux roles would be one desktop spanning both
-     * displays, not two separate sessions of the same entry.
+     * role: the layout answers a connection.
      */
     static final List<DisplayConnectionLayout> CHOICES = List.of(OFF,
             new DisplayConnectionLayout(Role.DESKTOP, Role.NONE, ""),
             new DisplayConnectionLayout(Role.DESKTOP, Role.DESKTOP, ""),
             new DisplayConnectionLayout(Role.LINUX, Role.NONE, ""),
             new DisplayConnectionLayout(Role.LINUX, Role.DESKTOP, ""),
-            new DisplayConnectionLayout(Role.DESKTOP, Role.LINUX, ""));
+            new DisplayConnectionLayout(Role.DESKTOP, Role.LINUX, ""),
+            new DisplayConnectionLayout(Role.LINUX, Role.LINUX, ""));
 
     /** One display and the role it takes, in start order. */
     record Step(int displayId, Role role) { }
@@ -58,6 +59,14 @@ record DisplayConnectionLayout(Role external, Role builtIn, String linuxEntry) {
 
     boolean usesLinux() {
         return external == Role.LINUX || builtIn == Role.LINUX;
+    }
+
+    /**
+     * One Linux desktop extended across the external display (its primary monitor) and the
+     * built-in display, instead of a separate start on each.
+     */
+    boolean spansLinux() {
+        return external == Role.LINUX && builtIn == Role.LINUX;
     }
 
     /** Whether both displays take the same roles, whichever Linux entry each names. */

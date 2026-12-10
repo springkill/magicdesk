@@ -34,12 +34,31 @@ public final class SystemBarInsetsTest {
                     <T> T getParcelableExtra(String key,Class<T> type) { return type.cast(previous); }
                 }
                 static class Activity {
-                    Intent intent=new Intent(); boolean multi=true;
+                    Intent intent=new Intent(); boolean multi=true, finishing, destroyed;
                     Window w=new Window(); Display display=new Display();
+                    DisplayManager manager=new DisplayManager();
                     Window getWindow() { return w; } Display getDisplay() { return display; }
                     public void onConfigurationChanged(Configuration c) {}
+                    protected void onCreate(Bundle state) {}
+                    protected void onDestroy() {}
                     Intent getIntent() { return intent; }
                     boolean isInMultiWindowMode() { return multi; }
+                    boolean isFinishing() { return finishing; }
+                    boolean isDestroyed() { return destroyed; }
+                    <T> T getSystemService(Class<T> type) { return type.cast(manager); }
+                }
+                static class Bundle {}
+                static class Looper { static Looper getMainLooper() { return new Looper(); } }
+                static class Handler { Handler(Looper looper) {} }
+                static class DisplayManager {
+                    interface DisplayListener {
+                        void onDisplayAdded(int id); void onDisplayChanged(int id); void onDisplayRemoved(int id);
+                    }
+                    DisplayListener listener; java.util.Set<Integer> live=new java.util.HashSet<>(List.of(0, 1, 2));
+                    void registerDisplayListener(DisplayListener l, Handler h) { listener=l; }
+                    void unregisterDisplayListener(DisplayListener l) { if (listener==l) listener=null; }
+                    Display getDisplay(int id) { return live.contains(id) ? new Display() : null; }
+                    void remove(int id) { live.remove(id); }
                 }
                 static class WindowInsets {
                     static class Type {
@@ -72,7 +91,9 @@ public final class SystemBarInsetsTest {
                     void setOnApplyWindowInsetsListener(Listener value) { listener=value; }
                 }
                 static class Configuration {}
-                static class Display { static final int DEFAULT_DISPLAY=0; int id; int getDisplayId() {return id;} }
+                static class Display {
+                    static final int DEFAULT_DISPLAY=0, INVALID_DISPLAY=-1; int id; int getDisplayId() {return id;}
+                }
                 static class WindowInsetsController {
                     static final int BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE=2;
                     int hides, shown, behavior=5;
@@ -87,7 +108,8 @@ public final class SystemBarInsetsTest {
                 """ + "static " + RuntimeSourceFixture.nestedClass("HostedViewerActivity", "HostedViewerActivity")
                         + "static " + RuntimeSourceFixture.nestedClass("CaptionInsetsHandoff", "CaptionInsetsHandoff") + """
                 static class Viewer extends HostedViewerActivity {
-                    boolean desktop=true; public boolean wholeDesktopViewer(){return desktop;}
+                    boolean desktop=true; int detached; public boolean wholeDesktopViewer(){return desktop;}
+                    public void detachHostedWindow() { detached++; finishing=true; }
                 }
                 static class SystemBarInsets {
                     static final String CAPTION_HANDOFF="caption";
@@ -144,6 +166,30 @@ public final class SystemBarInsetsTest {
                     check(viewer.w.fits && bars.shown==0, "viewer exit revoked independent client request");
                     viewer.clientFullscreen(false);
                     check(bars.shown==32 && bars.behavior==5, "previously hidden status bar or behavior not preserved");
+
+                    Viewer external=new Viewer(); external.display.id=2; external.onCreate(null);
+                    var removal=external.manager.listener;
+                    removal.onDisplayRemoved(1);
+                    check(external.detached==0, "another display's removal detached the viewer");
+                    // Android evacuates the removed output's task before the app hears of the removal.
+                    external.manager.remove(2); external.display.id=0; external.onConfigurationChanged(new Configuration());
+                    removal.onDisplayRemoved(2);
+                    check(external.detached==1, "an evacuated whole desktop stayed on the phone");
+                    removal.onDisplayRemoved(2);
+                    check(external.detached==1, "a removal detached twice");
+                    external.onDestroy();
+                    check(external.manager.listener==null, "display listener leaked");
+
+                    Viewer moved=new Viewer(); moved.display.id=2; moved.onCreate(null);
+                    moved.display.id=1; moved.onConfigurationChanged(new Configuration());
+                    moved.manager.remove(2); moved.manager.listener.onDisplayRemoved(2);
+                    check(moved.detached==0, "a viewer the user moved followed its old display");
+                    moved.manager.listener.onDisplayRemoved(1);
+                    check(moved.detached==1, "a moved viewer ignored its new display's removal");
+
+                    Viewer client=new Viewer(); client.desktop=false; client.display.id=2; client.onCreate(null);
+                    client.manager.remove(2); client.manager.listener.onDisplayRemoved(2);
+                    check(client.detached==0, "an individual client lost its window with the display");
                 }
                 """);
     }

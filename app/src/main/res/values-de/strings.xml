@@ -794,7 +794,13 @@
     <string name="status_desktop_launch_unavailable">%1$s konnte nicht geöffnet werden</string>
     <string name="settings_taskbar_auto_hide">Taskleiste automatisch ausblenden</string>
     <string name="settings_open_files_single_click">Desktop- und Dateieinträge mit einem Klick öffnen</string>
-    <string name="settings_start_desktop_on_external_display">Desktop starten, wenn ein externer Bildschirm verbunden wird</string>
+    <string name="settings_display_connection">Beim Anschließen eines Displays</string>
+    <string name="settings_display_connection_off">Nichts tun</string>
+    <string name="settings_display_connection_roles">Extern: %1$s · Integriert: %2$s</string>
+    <string name="settings_display_role_none">Unverändert</string>
+    <string name="settings_display_role_desktop">Desktop</string>
+    <string name="settings_display_role_linux">Linux-Desktop</string>
+    <string name="settings_display_connection_no_linux">Kein Linux-Desktop installiert. Installieren Sie zuerst eine Linux-Umgebung mit einer Desktop-Sitzung.</string>
     <string name="settings_open_touchpad_automatically">Touchpad automatisch öffnen</string>
     <string name="settings_keyboard_on_app_display">Tastatur auf App-Bildschirm anzeigen</string>
     <string name="keyboard_placement_failed">Positionierung der Bildschirmtastatur nicht verfügbar; Eingaberouting bleibt aktiv. %1$s</string>

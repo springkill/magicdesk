@@ -802,7 +802,13 @@
     <string name="status_desktop_launch_unavailable">Não foi possível abrir %1$s</string>
     <string name="settings_taskbar_auto_hide">Ocultar automaticamente a barra de tarefas</string>
     <string name="settings_open_files_single_click">Abrir itens da área de trabalho e Arquivos com um clique</string>
-    <string name="settings_start_desktop_on_external_display">Iniciar a área de trabalho ao conectar uma tela externa</string>
+    <string name="settings_display_connection">Ao conectar uma tela</string>
+    <string name="settings_display_connection_off">Não fazer nada</string>
+    <string name="settings_display_connection_roles">Externa: %1$s · Integrada: %2$s</string>
+    <string name="settings_display_role_none">Sem alteração</string>
+    <string name="settings_display_role_desktop">Área de trabalho</string>
+    <string name="settings_display_role_linux">Área de trabalho Linux</string>
+    <string name="settings_display_connection_no_linux">Nenhuma área de trabalho Linux instalada. Instale primeiro um ambiente Linux com uma sessão de área de trabalho.</string>
     <string name="settings_open_touchpad_automatically">Abrir touchpad automaticamente</string>
     <string name="settings_keyboard_on_app_display">Mostrar teclado na tela do app</string>
     <string name="keyboard_placement_failed">Posicionamento do teclado indisponível; o roteamento de entrada continua ativo. %1$s</string>

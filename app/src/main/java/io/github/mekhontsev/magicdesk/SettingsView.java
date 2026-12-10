@@ -1,6 +1,7 @@
 package io.github.mekhontsev.magicdesk;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -32,7 +33,7 @@ final class SettingsView {
         void setDisableAdaptiveBrightness(boolean enabled);
 
         void setOpenTouchpadAutomatically(boolean enabled);
-        void setStartDesktopOnExternalDisplay(boolean enabled);
+        void chooseDisplayConnection();
         void addPhoneDesktopShortcut();
         void addPhoneDesktopTile();
         void setKeyboardOnAppDisplay(boolean enabled);
@@ -113,7 +114,8 @@ final class SettingsView {
     private TextView mHomeDestination;
     private Switch mDisableAdaptiveBrightness;
     private Switch mOpenTouchpadAutomatically;
-    private Switch mStartDesktopOnExternalDisplay;
+    private TextView mDisplayConnection;
+    private View mDisplayConnectionRow;
     private View mPhoneDesktopShortcut;
     private View mPhoneDesktopTile;
     private Switch mKeyboardOnAppDisplay;
@@ -246,10 +248,11 @@ final class SettingsView {
         });
 
         addSection(content, R.string.settings_section_session);
-        mStartDesktopOnExternalDisplay = addSwitch(content, R.string.settings_start_desktop_on_external_display);
-        mStartDesktopOnExternalDisplay.setOnCheckedChangeListener((button, checked) -> {
-            if (!mRendering) mActions.setStartDesktopOnExternalDisplay(checked);
-        });
+        mDisplayConnection = new TextView(mActivity);
+        UiAppearance.text(mDisplayConnection, UiColor.MUTED);
+        mDisplayConnection.setTextSize(12);
+        mDisplayConnectionRow = addAction(content, R.drawable.ic_display, R.string.settings_display_connection,
+                mActions::chooseDisplayConnection, mDisplayConnection);
         mPhoneDesktopShortcut = addAction(content, R.drawable.ic_display,
                 R.string.settings_add_phone_desktop_shortcut, mActions::addPhoneDesktopShortcut);
         mPhoneDesktopTile = addAction(content, R.drawable.ic_display,
@@ -510,7 +513,7 @@ final class SettingsView {
         mDesktopSettingsStatus.setText(!RuntimeCapabilities.supportsDesktop(android.os.Build.VERSION.SDK_INT)
                 ? R.string.capability_android_15_required : !RuntimeLimits.active().desktopAllowed()
                 ? R.string.limit_desktop_disabled : R.string.capability_access_required);
-        for (final Switch control : new Switch[] {mTaskbarAutoHide, mStartDesktopOnExternalDisplay,
+        for (final Switch control : new Switch[] {mTaskbarAutoHide,
                 mOpenTouchpadAutomatically, mKeepDesktopAwake, mKeepScreenOn,
                 mPhoneFullscreenByDefault, mRequestHomeRole, mDisableAdaptiveBrightness}) {
             control.setEnabled(mDesktopSettingsAvailable);
@@ -518,6 +521,8 @@ final class SettingsView {
         mPhoneDesktopShortcut.setEnabled(mDesktopSettingsAvailable);
         mPhoneDesktopTile.setEnabled(mDesktopSettingsAvailable);
         mOpenFilesWithSingleClick.setEnabled(settings != null);
+        // A Linux role needs neither Desktop nor Android 15; Desktop roles report their own refusal.
+        mDisplayConnectionRow.setEnabled(settings != null);
         final boolean launcherRegistered = LauncherHomeActivity.registered(mActivity);
         mHomeLauncher.setChecked(launcherRegistered);
         mHomePicker.setVisibility(launcherRegistered ? View.VISIBLE : View.GONE);
@@ -543,7 +548,7 @@ final class SettingsView {
             mPointerCrossesDisplays.setChecked(settings.pointerCrossesDisplays);
             mRetainShortcutFilter.setChecked(settings.retainShortcutFilter);
             mOpenTouchpadAutomatically.setChecked(settings.openTouchpadAutomatically);
-            mStartDesktopOnExternalDisplay.setChecked(settings.startDesktopOnExternalDisplay);
+            mDisplayConnection.setText(displayConnectionLabel(mActivity, settings.displayConnection));
             final DesktopCompatibilityPolicy compatibility = settings.compatibilityPolicy(
                     PlatformDrivers.current().features());
             for (final DesktopCompatibilityPolicy.Option option : mCompatibility.keySet()) {
@@ -739,6 +744,20 @@ final class SettingsView {
     static int integrationLabel(final IntegrationPackage integration) {
         return integration == IntegrationPackage.SHIZUKU
                 ? R.string.settings_shizuku_package : R.string.settings_termux_package;
+    }
+
+    static String displayConnectionLabel(final Context context, final DisplayConnectionLayout layout) {
+        if (!layout.active()) return context.getString(R.string.settings_display_connection_off);
+        return context.getString(R.string.settings_display_connection_roles,
+                displayRoleLabel(context, layout.external()), displayRoleLabel(context, layout.builtIn()));
+    }
+
+    private static String displayRoleLabel(final Context context, final DisplayConnectionLayout.Role role) {
+        return context.getString(switch (role) {
+            case NONE -> R.string.settings_display_role_none;
+            case DESKTOP -> R.string.settings_display_role_desktop;
+            case LINUX -> R.string.settings_display_role_linux;
+        });
     }
 
     private View addAction(

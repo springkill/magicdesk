@@ -447,11 +447,14 @@ Only managed Desktop needs this preparation:
 Each display can run its own Desktop. Select another display and start there
 without closing an existing workspace.
 
-**Settings > Session > Start Desktop when an external display connects** (off by
-default) starts Desktop on a wired, wireless or simulated secondary display as it
-connects. It needs MagicDesk to be running, so open it once after each reboot, and
-it waits for the phone to be unlocked. Displays that were already connected, a
-Desktop you closed, and virtual displays created by applications are left alone. **Show desktop** returns to the selected workspace, keeping its managed
+**Settings > Session > Connecting a display** (**Do nothing** by default) chooses
+what starts as a wired, wireless or simulated secondary display connects: Desktop
+or a full-screen Linux desktop on the new display, and optionally Desktop or the
+Linux desktop on the phone's own screen. Choosing a Linux role asks which
+installed Linux desktop session to open. It needs MagicDesk to be running, so open
+it once after each reboot, and it waits for the phone to be unlocked. Displays that
+were already connected, a Desktop or Linux desktop you closed, and virtual displays
+created by applications are left alone. **Show desktop** returns to the selected workspace, keeping its managed
 freeform tasks and demoting managed fullscreen tasks on that display.
 
 To switch the phone's own screen between Android and Desktop in one tap, use

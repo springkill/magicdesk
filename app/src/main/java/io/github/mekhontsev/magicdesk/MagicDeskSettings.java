@@ -50,8 +50,9 @@ final class MagicDeskSettings {
                 state -> state.settings.openTouchpadAutomatically = enabled);
     }
 
-    static boolean setStartDesktopOnExternalDisplay(final boolean enabled) {
-        return DesktopStateStore.update(state -> state.settings.startDesktopOnExternalDisplay = enabled);
+    static boolean setDisplayConnection(final DisplayConnectionLayout layout) {
+        if (layout == null) throw new IllegalArgumentException("display connection layout is required");
+        return DesktopStateStore.update(state -> state.settings.displayConnection = layout);
     }
 
     static boolean setKeyboardOnAppDisplay(final boolean enabled) {
@@ -96,8 +97,7 @@ final class MagicDeskSettings {
         private static final String RETAIN_SHORTCUT_FILTER = "retainShortcutFilter";
         private static final String OPEN_FILES_WITH_SINGLE_CLICK =
                 "openFilesWithSingleClick";
-        private static final String START_DESKTOP_ON_EXTERNAL_DISPLAY =
-                "startDesktopOnExternalDisplay";
+        private static final String DISPLAY_CONNECTION = "displayConnection";
 
         boolean taskbarAutoHide;
         boolean keepDesktopAwake;
@@ -116,8 +116,8 @@ final class MagicDeskSettings {
         final java.util.EnumMap<DesktopCompatibilityPolicy.Option, Boolean> compatibility =
                 new java.util.EnumMap<>(DesktopCompatibilityPolicy.Option.class);
         boolean openFilesWithSingleClick;
-        // Start Desktop on a wired, wireless or simulated display as it connects.
-        boolean startDesktopOnExternalDisplay;
+        // What starts on each display as a wired, wireless or simulated display connects.
+        DisplayConnectionLayout displayConnection = DisplayConnectionLayout.OFF;
 
         static Values defaults() {
             final Values values = new Values();
@@ -154,8 +154,8 @@ final class MagicDeskSettings {
                 }
                 values.openFilesWithSingleClick = json.optBoolean(
                         OPEN_FILES_WITH_SINGLE_CLICK, false);
-                values.startDesktopOnExternalDisplay = json.optBoolean(
-                        START_DESKTOP_ON_EXTERNAL_DISPLAY, false);
+                values.displayConnection = DisplayConnectionLayout.fromJson(
+                        json.optJSONObject(DISPLAY_CONNECTION));
             }
             return values;
         }
@@ -176,7 +176,7 @@ final class MagicDeskSettings {
             copy.retainShortcutFilter = retainShortcutFilter;
             copy.compatibility.putAll(compatibility);
             copy.openFilesWithSingleClick = openFilesWithSingleClick;
-            copy.startDesktopOnExternalDisplay = startDesktopOnExternalDisplay;
+            copy.displayConnection = displayConnection;
             return copy;
         }
 
@@ -205,7 +205,7 @@ final class MagicDeskSettings {
             json.put(
                     OPEN_FILES_WITH_SINGLE_CLICK,
                     openFilesWithSingleClick);
-            json.put(START_DESKTOP_ON_EXTERNAL_DISPLAY, startDesktopOnExternalDisplay);
+            json.put(DISPLAY_CONNECTION, displayConnection.toJson());
             return json;
         }
 

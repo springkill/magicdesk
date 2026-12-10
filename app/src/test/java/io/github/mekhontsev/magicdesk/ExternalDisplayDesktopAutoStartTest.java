@@ -1,7 +1,12 @@
 package io.github.mekhontsev.magicdesk;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+
+import java.util.List;
 
 import org.junit.Test;
 
@@ -9,8 +14,12 @@ public final class ExternalDisplayDesktopAutoStartTest {
     private static final String FAKES = """
             static int settingsReads, catalogReads, registrations, unregistrations, diagnostics, audits;
             static boolean setupComplete = true;
-            static boolean allowed = true, shellReady = true, enabled = true, authorized = true,
-                    selfTest, transition, locked, catalogFails;
+            static boolean allowed = true, shellReady = true, authorized = true,
+                    selfTest, transition, locked, catalogFails, deferDesktop;
+            static DisplayConnectionLayout layout;
+            static List<String> linuxStarts = new ArrayList<>();
+            static Throwable linuxError;
+            static List<TaskRepository.ActionCallback> pendingDesktops = new ArrayList<>();
             static List<DesktopDisplayInfo> catalog = new ArrayList<>();
             static List<Runnable> queue = new ArrayList<>();
             static List<Runnable> posted = new ArrayList<>();
@@ -45,11 +54,11 @@ public final class ExternalDisplayDesktopAutoStartTest {
                 static String usefulMessage(Throwable error) { return error.getMessage(); }
             }
             static class MagicDeskSettings {
-                static class Values { boolean startDesktopOnExternalDisplay; }
+                static class Values { DisplayConnectionLayout displayConnection; }
                 static Values load() {
                     settingsReads++;
                     Values values = new Values();
-                    values.startDesktopOnExternalDisplay = enabled;
+                    values.displayConnection = layout;
                     return values;
                 }
             }
@@ -77,13 +86,15 @@ public final class ExternalDisplayDesktopAutoStartTest {
                 static boolean isSessionTransitionInProgress() { return transition; }
                 static boolean showDesktop(DesktopDisplayInfo display, TaskRepository.ActionCallback callback) {
                     started.add(display);
-                    callback.onComplete(nextResult);
+                    if (deferDesktop) pendingDesktops.add(callback);
+                    else callback.onComplete(nextResult);
                     return true;
                 }
             }
             static class CompatibilityDiagnostics {
                 static void record(String code, String message, String detail) {
-                    check(code.equals("DISPLAY-AUTOSTART-001"), "diagnostic code");
+                    check(code.equals("DISPLAY-AUTOSTART-001") || code.equals("DISPLAY-AUTOSTART-002"),
+                            "diagnostic code");
                     diagnostics++;
                 }
             }
@@ -94,6 +105,14 @@ public final class ExternalDisplayDesktopAutoStartTest {
                 }
                 static void record(String type, String operation, boolean success, String detail) {
                     journal.add(detail);
+                }
+            }
+            static class LinuxDesktopDisplayLaunch {
+                static void start(Context context, String entry, int displayId,
+                        java.util.function.Consumer<Throwable> complete) {
+                    check(context != null, "launch context");
+                    linuxStarts.add(displayId + " " + entry);
+                    complete.accept(linuxError);
                 }
             }
             static class TaskCommandQueue { static void execute(Runnable operation) { queue.add(operation); } }
@@ -142,18 +161,30 @@ public final class ExternalDisplayDesktopAutoStartTest {
                 Build.VERSION.SDK_INT = 36;
                 settingsReads = catalogReads = registrations = unregistrations = diagnostics = audits = 0;
                 setupComplete = true;
-                allowed = shellReady = enabled = authorized = true;
-                selfTest = transition = locked = catalogFails = false;
+                allowed = shellReady = authorized = true;
+                selfTest = transition = locked = catalogFails = deferDesktop = false;
+                layout = new DisplayConnectionLayout(DisplayConnectionLayout.Role.DESKTOP,
+                        DisplayConnectionLayout.Role.NONE, "");
+                linuxError = null;
                 catalog.clear(); queue.clear(); posted.clear(); started.clear(); journal.clear();
+                linuxStarts.clear(); pendingDesktops.clear();
                 nextResult = new TaskRepository.ActionResult(true, "Desktop opened");
             }
             """;
 
     private static String autoStart() throws Exception {
         return (RuntimeSourceFixture.methods("ExternalDisplayDesktopAutoStart", "onDisplayAdded",
-                        "onDisplayRemoved", "destroy", "qualifies", "evaluate", "find",
-                        "awaitUnlock", "resumeAfterUnlock", "unregisterUnlockReceiver", "report")
-                + admission()).replace("org.json.", "");
+                        "onDisplayRemoved", "destroy", "qualifies", "evaluate", "runSteps", "refuseDesktop",
+                        "find", "awaitUnlock", "resumeAfterUnlock", "unregisterUnlockReceiver", "report")
+                + admission() + layout()).replace("org.json.", "");
+    }
+
+    /** The settings model's start order, without its JSON form. */
+    private static String layout() throws Exception {
+        return "record DisplayConnectionLayout(Role external, Role builtIn, String linuxEntry) {\n"
+                + "enum Role { NONE, DESKTOP, LINUX }\n"
+                + "record Step(int displayId, Role role) { }\n"
+                + RuntimeSourceFixture.methods("DisplayConnectionLayout", "active", "steps") + "}\n";
     }
 
     /** The shared admission, run against this fixture's setup, self-test and transition state. */
@@ -190,18 +221,21 @@ public final class ExternalDisplayDesktopAutoStartTest {
                     Fixture f = new Fixture();
                     DesktopDisplayInfo wired = new DesktopDisplayInfo(7, "wired", false, true);
 
-                    reset(); catalog.add(wired); enabled = false;
+                    reset(); catalog.add(wired); layout = new DisplayConnectionLayout(
+                            DisplayConnectionLayout.Role.NONE, DisplayConnectionLayout.Role.NONE, "");
                     f.onDisplayAdded(7); drain();
                     check(started.isEmpty() && catalogReads == 0 && journal.isEmpty(), "disabled setting started Desktop");
 
-                    reset(); catalog.add(wired); Build.VERSION.SDK_INT = 34;
+                    reset(); catalog.add(wired); Build.VERSION.SDK_INT = 34; authorized = false;
                     f.onDisplayAdded(7); drain();
-                    check(started.isEmpty() && settingsReads == 0 && catalogReads == 0,
-                            "API 34 read Desktop state before rejecting");
+                    check(started.isEmpty() && audits == 0
+                            && journal.equals(List.of("display=7 Desktop requires Android 15")),
+                            "API 34 admitted Desktop: " + journal);
 
                     reset(); catalog.add(wired); shellReady = false;
                     f.onDisplayAdded(7); drain();
-                    check(started.isEmpty() && settingsReads == 0, "started without the shell");
+                    check(started.isEmpty() && journal.get(0).contains("privileged service"),
+                            "started without the shell");
 
                     reset(); catalog.add(wired);
                     f.onDisplayAdded(0); drain();
@@ -302,7 +336,8 @@ public final class ExternalDisplayDesktopAutoStartTest {
                     catalog.add(new DesktopDisplayInfo(7, "wired", false, true));
                     locked = true;
                     f.onDisplayAdded(7); drain();
-                    enabled = false; locked = false;
+                    layout = new DisplayConnectionLayout(DisplayConnectionLayout.Role.NONE,
+                            DisplayConnectionLayout.Role.NONE, ""); locked = false;
                     f.mContext.receiver.onReceive(f.mContext, new Intent()); drain();
                     check(started.isEmpty(), "unlock ignored a setting turned off meanwhile");
 
@@ -382,16 +417,110 @@ public final class ExternalDisplayDesktopAutoStartTest {
                         "onDisplayChanged", "onDisplayRemoved").replace("@Override", ""));
     }
 
-    @Test public void settingDefaultsOffPersistsAndFollowsDesktopAvailability() throws Exception {
+    @Test public void layoutStartsEachDisplayInOrder() throws Exception {
+        RuntimeSourceFixture.verify(FAKES + """
+                static DisplayConnectionLayout roles(DisplayConnectionLayout.Role external,
+                        DisplayConnectionLayout.Role builtIn) {
+                    return new DisplayConnectionLayout(external, builtIn, "/g/xfce.desktop");
+                }
+                public static void verify() {
+                    final DisplayConnectionLayout.Role NONE = DisplayConnectionLayout.Role.NONE;
+                    final DisplayConnectionLayout.Role DESKTOP = DisplayConnectionLayout.Role.DESKTOP;
+                    final DisplayConnectionLayout.Role LINUX = DisplayConnectionLayout.Role.LINUX;
+                    Fixture f = new Fixture();
+                    DesktopDisplayInfo wired = new DesktopDisplayInfo(7, "wired", false, true);
+                    DesktopDisplayInfo phone = new DesktopDisplayInfo(0, "phone", false, true);
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(DESKTOP, DESKTOP);
+                    deferDesktop = true;
+                    f.onDisplayAdded(7); drain();
+                    check(started.equals(List.of(wired)), "the built-in Desktop did not wait for the external one");
+                    pendingDesktops.remove(0).onComplete(nextResult); drain();
+                    check(started.equals(List.of(wired, phone)), "the built-in Desktop did not follow");
+                    pendingDesktops.remove(0).onComplete(nextResult); drain();
+                    check(journal.equals(List.of("display=7 desktop started", "display=0 desktop started")),
+                            "both Desktops not reported: " + journal);
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, DESKTOP);
+                    f.onDisplayAdded(7); drain();
+                    check(linuxStarts.equals(List.of("7 /g/xfce.desktop")) && started.equals(List.of(phone)),
+                            "Linux on the external display, Desktop on the built-in one: " + linuxStarts);
+                    check(journal.equals(List.of("display=7 Linux desktop started", "display=0 desktop started")),
+                            "Linux layout not reported: " + journal);
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(DESKTOP, LINUX);
+                    f.onDisplayAdded(7); drain();
+                    check(started.equals(List.of(wired)) && linuxStarts.equals(List.of("0 /g/xfce.desktop")),
+                            "Desktop on the external display, Linux on the built-in one");
+
+                    reset(); catalog.add(wired); layout = roles(LINUX, NONE);
+                    Build.VERSION.SDK_INT = 34; shellReady = false; authorized = false;
+                    f.onDisplayAdded(7); drain();
+                    check(linuxStarts.size() == 1 && started.isEmpty() && audits == 0,
+                            "a Linux desktop required Desktop's prerequisites");
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, DESKTOP);
+                    linuxError = new IllegalStateException("no Linux desktop is selected");
+                    f.onDisplayAdded(7); drain();
+                    check(diagnostics == 1 && journal.get(0).equals("display=7 no Linux desktop is selected"),
+                            "Linux failure hidden: " + journal);
+                    check(started.equals(List.of(phone)), "a failed external step cancelled the built-in one");
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(DESKTOP, DESKTOP);
+                    nextResult = new TaskRepository.ActionResult(false, "HOME unavailable");
+                    f.onDisplayAdded(7); drain();
+                    check(started.equals(List.of(wired, phone)) && diagnostics == 2,
+                            "a failed Desktop start cancelled the next display");
+
+                    reset(); catalog.add(wired); catalog.add(phone); layout = roles(DESKTOP, DESKTOP);
+                    deferDesktop = true;
+                    f.onDisplayAdded(7); drain();
+                    f.destroy();
+                    pendingDesktops.remove(0).onComplete(nextResult); drain();
+                    check(started.equals(List.of(wired)), "a stopped runtime started the next display");
+
+                    reset(); catalog.add(wired); catalog.add(new DesktopDisplayInfo(0, "phone", false, false));
+                    layout = roles(DESKTOP, DESKTOP);
+                    f = new Fixture();
+                    f.onDisplayAdded(7); drain();
+                    check(started.equals(List.of(wired))
+                            && journal.get(1).equals("display=0 the display cannot host Desktop"),
+                            "an unavailable built-in Desktop was started: " + journal);
+                }
+                """ + autoStart());
+    }
+
+    @Test public void layoutDefaultsOffAndPersists() throws Exception {
         final MagicDeskSettings.Values defaults = MagicDeskSettings.Values.defaults();
-        assertFalse(defaults.startDesktopOnExternalDisplay);
-        assertFalse(MagicDeskSettings.Values.fromJson(new org.json.JSONObject()).startDesktopOnExternalDisplay);
-        defaults.startDesktopOnExternalDisplay = true;
-        assertTrue(defaults.copy().startDesktopOnExternalDisplay);
-        assertTrue(MagicDeskSettings.Values.fromJson(defaults.toJson()).startDesktopOnExternalDisplay);
+        assertEquals(DisplayConnectionLayout.OFF, defaults.displayConnection);
+        assertEquals(DisplayConnectionLayout.OFF,
+                MagicDeskSettings.Values.fromJson(new org.json.JSONObject()).displayConnection);
+        final DisplayConnectionLayout layout = new DisplayConnectionLayout(DisplayConnectionLayout.Role.LINUX,
+                DisplayConnectionLayout.Role.DESKTOP, "/magicdesk-guest/user/env/applications/xfce.desktop");
+        defaults.displayConnection = layout;
+        assertEquals(layout, defaults.copy().displayConnection);
+        assertEquals(layout, MagicDeskSettings.Values.fromJson(defaults.toJson()).displayConnection);
+        assertEquals(DisplayConnectionLayout.OFF, DisplayConnectionLayout.fromJson(
+                new org.json.JSONObject().put("external", "SPAN").put("builtIn", "")));
+        assertEquals(List.of(new DisplayConnectionLayout.Step(9, DisplayConnectionLayout.Role.LINUX),
+                new DisplayConnectionLayout.Step(0, DisplayConnectionLayout.Role.DESKTOP)), layout.steps(9));
+        assertTrue(DisplayConnectionLayout.OFF.steps(9).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> layout.steps(0));
+        assertEquals(DisplayConnectionLayout.OFF, DisplayConnectionLayout.CHOICES.get(0));
+        for (final DisplayConnectionLayout choice : DisplayConnectionLayout.CHOICES.subList(1,
+                DisplayConnectionLayout.CHOICES.size())) {
+            assertNotEquals("every choice answers the connection", DisplayConnectionLayout.Role.NONE,
+                    choice.external());
+            assertFalse("two Linux roles are one spanning desktop, not two sessions",
+                    choice.external() == DisplayConnectionLayout.Role.LINUX
+                            && choice.builtIn() == DisplayConnectionLayout.Role.LINUX);
+        }
+        final DisplayConnectionLayout desktopOnly = layout.withRolesOf(DisplayConnectionLayout.CHOICES.get(1));
+        assertEquals("a later Linux choice keeps the selected entry", layout.linuxEntry(), desktopOnly.linuxEntry());
+        assertFalse(desktopOnly.usesLinux());
         final String render = RuntimeSourceFixture.methods("SettingsView", "render");
-        assertTrue("the switch must follow Desktop availability",
-                render.contains("new Switch[] {mTaskbarAutoHide, mStartDesktopOnExternalDisplay,"));
-        assertTrue(render.contains("mStartDesktopOnExternalDisplay.setChecked(settings.startDesktopOnExternalDisplay)"));
+        assertTrue(render.contains("mDisplayConnection.setText(displayConnectionLabel(mActivity, settings.displayConnection))"));
+        assertFalse("a Linux layout does not depend on Desktop availability",
+                render.contains("mDisplayConnectionRow.setEnabled(mDesktopSettingsAvailable"));
     }
 }

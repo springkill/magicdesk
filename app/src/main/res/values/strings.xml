@@ -800,7 +800,13 @@
     <string name="status_desktop_launch_unavailable">Could not open %1$s</string>
     <string name="settings_taskbar_auto_hide">Automatically hide taskbar</string>
     <string name="settings_open_files_single_click">Open desktop and Files items with a single click</string>
-    <string name="settings_start_desktop_on_external_display">Start Desktop when an external display connects</string>
+    <string name="settings_display_connection">Connecting a display</string>
+    <string name="settings_display_connection_off">Do nothing</string>
+    <string name="settings_display_connection_roles">External: %1$s · Built-in: %2$s</string>
+    <string name="settings_display_role_none">Unchanged</string>
+    <string name="settings_display_role_desktop">Desktop</string>
+    <string name="settings_display_role_linux">Linux desktop</string>
+    <string name="settings_display_connection_no_linux">No Linux desktop is installed. Install a Linux environment with a desktop session first.</string>
     <string name="settings_open_touchpad_automatically">Open touchpad automatically</string>
     <string name="settings_keyboard_on_app_display">Show keyboard on app display</string>
     <string name="keyboard_placement_failed">Screen keyboard placement unavailable; input routing remains active. %1$s</string>

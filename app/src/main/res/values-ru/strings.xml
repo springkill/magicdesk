@@ -814,7 +814,13 @@
     <string name="status_desktop_launch_unavailable">Не удалось открыть %1$s</string>
     <string name="settings_taskbar_auto_hide">Автоматически скрывать панель задач</string>
     <string name="settings_open_files_single_click">Открывать объекты рабочего стола и файлов одним кликом</string>
-    <string name="settings_start_desktop_on_external_display">Запускать рабочий стол при подключении внешнего дисплея</string>
+    <string name="settings_display_connection">При подключении дисплея</string>
+    <string name="settings_display_connection_off">Ничего не делать</string>
+    <string name="settings_display_connection_roles">Внешний: %1$s · Встроенный: %2$s</string>
+    <string name="settings_display_role_none">Без изменений</string>
+    <string name="settings_display_role_desktop">Рабочий стол</string>
+    <string name="settings_display_role_linux">Рабочий стол Linux</string>
+    <string name="settings_display_connection_no_linux">Рабочий стол Linux не установлен. Сначала установите окружение Linux с сеансом рабочего стола.</string>
     <string name="settings_open_touchpad_automatically">Открывать тачпад автоматически</string>
     <string name="settings_keyboard_on_app_display">Клавиатура на экране приложения</string>
     <string name="keyboard_placement_failed">Размещение экранной клавиатуры недоступно; перенаправление ввода остаётся активно. %1$s</string>

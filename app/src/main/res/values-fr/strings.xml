@@ -802,7 +802,13 @@
     <string name="status_desktop_launch_unavailable">Impossible d\'ouvrir %1$s</string>
     <string name="settings_taskbar_auto_hide">Masquer automatiquement la barre des tâches</string>
     <string name="settings_open_files_single_click">Ouvrir les éléments du bureau et de Fichiers d\'un simple clic</string>
-    <string name="settings_start_desktop_on_external_display">Démarrer le bureau à la connexion d’un écran externe</string>
+    <string name="settings_display_connection">À la connexion d’un écran</string>
+    <string name="settings_display_connection_off">Ne rien faire</string>
+    <string name="settings_display_connection_roles">Externe : %1$s · Intégré : %2$s</string>
+    <string name="settings_display_role_none">Inchangé</string>
+    <string name="settings_display_role_desktop">Bureau</string>
+    <string name="settings_display_role_linux">Bureau Linux</string>
+    <string name="settings_display_connection_no_linux">Aucun bureau Linux n’est installé. Installez d’abord un environnement Linux avec une session de bureau.</string>
     <string name="settings_open_touchpad_automatically">Ouvrir automatiquement le pavé tactile</string>
     <string name="settings_keyboard_on_app_display">Afficher le clavier sur l\'écran de l\'app</string>
     <string name="keyboard_placement_failed">Positionnement du clavier indisponible ; le routage des entrées reste actif. %1$s</string>

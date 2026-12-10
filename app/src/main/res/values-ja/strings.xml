@@ -786,7 +786,13 @@
     <string name="status_desktop_launch_unavailable">%1$s を開けませんでした</string>
     <string name="settings_taskbar_auto_hide">タスクバーを自動的に隠す</string>
     <string name="settings_open_files_single_click">デスクトップとファイルの項目をシングルクリックで開く</string>
-    <string name="settings_start_desktop_on_external_display">外部ディスプレイの接続時にデスクトップを起動</string>
+    <string name="settings_display_connection">ディスプレイ接続時</string>
+    <string name="settings_display_connection_off">何もしない</string>
+    <string name="settings_display_connection_roles">外部: %1$s · 内蔵: %2$s</string>
+    <string name="settings_display_role_none">変更しない</string>
+    <string name="settings_display_role_desktop">デスクトップ</string>
+    <string name="settings_display_role_linux">Linux デスクトップ</string>
+    <string name="settings_display_connection_no_linux">Linux デスクトップがインストールされていません。先にデスクトップセッションを含む Linux 環境をインストールしてください。</string>
     <string name="settings_open_touchpad_automatically">タッチパッドを自動的に開く</string>
     <string name="settings_keyboard_on_app_display">アプリの画面にキーボードを表示</string>
     <string name="keyboard_placement_failed">画面キーボードの配置が利用できません。入力のルーティングは有効のままです。%1$s</string>

@@ -727,28 +727,42 @@ Requests are serialized and duplicate requests during transition are ignored.
 With no external display, the shortcut cannot accidentally create a second
 desktop on display 0.
 
-`ExternalDisplayDesktopAutoStart` implements the optional
-`startDesktopOnExternalDisplay` setting. `RuntimeDisplayCoordinator` reports
-added, changed and removed displays separately, and only an addition is a
-request. The runtime service must already be running: Android has no manifest
-broadcast for display connection. Displays present before the runtime or the
-setting started, and a Desktop the user closed, are left alone. The policy reads
-the catalog on the task command queue. It accepts wired, wireless and overlay
-displays that MagicDesk does not own and that can host Desktop directly. The
-catalog marks MagicDesk's own simulated overlay as owned, so the simulated
-Desktop and self-tests never start a second session there. An untrusted output
-that would need the portable path is left to the Control Panel; Android marks
-physical, wireless and overlay displays trusted.
+`ExternalDisplayDesktopAutoStart` applies the optional `displayConnection`
+setting, a `DisplayConnectionLayout`. It gives the connected display and the
+built-in display one role each: unchanged, Desktop, or a Linux whole-desktop
+entry opened full-screen. Settings offers the role pairs in
+`DisplayConnectionLayout.CHOICES`; one Linux entry on both displays is a
+spanning desktop, not two sessions, and is not offered.
+`RuntimeDisplayCoordinator` reports added, changed and removed displays
+separately, and only an addition is a request. The runtime service must already
+be running: Android has no manifest broadcast for display connection. Displays
+present before the runtime or the setting started, and a Desktop or Linux
+desktop the user closed, are left alone. The policy reads the catalog on the
+task command queue. It accepts wired, wireless and overlay displays that
+MagicDesk does not own and that can host Desktop directly. The catalog marks
+MagicDesk's own simulated overlay as owned, so the simulated Desktop and
+self-tests never start a second session there. An untrusted output that would
+need the portable path is left to the Control Panel; Android marks physical,
+wireless and overlay displays trusted. Settings and the connection type come
+from the privileged service, so the layout requires it even when it names only
+Linux.
 
-The start goes through the Control Panel's `DesktopOperations.showDesktop`
-transition. `DesktopStartAdmission` makes it yield when a self-test is active or
-another transition is in progress. A process that has not passed the Control
-Panel's startup audit runs `DeviceSetupManager.audit` first; incomplete device
-setup skips the start instead of opening setup without the user. For a qualifying display, each
-deferral, skip, start and failure is recorded in the automation event journal as
-`display/autoStart`. A failed start also
-records `DISPLAY-AUTOSTART-001`. Desktop takes HOME on the new display, so a
-locked phone defers the start to `ACTION_USER_PRESENT`. At unlock the display is
+The connected display starts first, then the built-in display; each step waits
+for the previous result, and a failed step does not cancel the next. A Desktop
+step goes through the Control Panel's `DesktopOperations.showDesktop`
+transition and presents an existing Desktop instead of starting another. It
+requires Android 15 and the privileged service, and `DesktopStartAdmission`
+makes it yield when a self-test is active or another transition is in progress.
+A process that has not passed the Control Panel's startup audit runs
+`DeviceSetupManager.audit` first; incomplete device setup skips the step instead
+of opening setup without the user. A Linux step uses
+`LinuxDesktopDisplayLaunch`, the `launch_desktop_entry` path with the guest
+source, display placement and full-screen presentation; it needs neither
+Desktop nor HOME. For a qualifying display, each deferral, skip, start and
+failure is recorded in the automation event journal as `display/autoStart`. A
+failed Desktop step also records `DISPLAY-AUTOSTART-001`, a failed Linux step
+`DISPLAY-AUTOSTART-002`. Desktop takes HOME on the new display, so a locked
+phone defers the whole layout to `ACTION_USER_PRESENT`. At unlock the display is
 evaluated again as a new arrival; its removal or the runtime's shutdown cancels
 the deferral.
 

@@ -16,16 +16,18 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Starts Desktop on an external display as it connects, when the user enabled
- * {@code startDesktopOnExternalDisplay}.
+ * Applies the user's {@link DisplayConnectionLayout} as an external display connects:
+ * Desktop or a full-screen Linux desktop on the new display, on the built-in display,
+ * or on both.
  *
  * <p>Only an arrival is a request. A display that was connected before the runtime
  * or the setting started, a Desktop the user closed, and a display that merely
  * changes never start one. Wired, wireless and overlay (simulated secondary)
  * outputs qualify; displays MagicDesk created for itself and other applications'
- * virtual displays do not. The start uses the Control Panel's transition and yields
- * to a self-test or a transition already in progress. A locked phone defers the start
- * until the user unlocks it, because Desktop takes HOME on the new display.
+ * virtual displays do not. A Desktop start uses the Control Panel's transition and yields
+ * to a self-test or a transition already in progress; a Linux desktop uses the shared
+ * graphics launch and needs neither Desktop nor HOME. A locked phone defers the whole
+ * layout until the user unlocks it, because Desktop takes HOME on the new display.
  */
 final class ExternalDisplayDesktopAutoStart {
     private static final String TAG = "MagicDeskDisplayAutoStart";
@@ -72,43 +74,76 @@ final class ExternalDisplayDesktopAutoStart {
     }
 
     private void evaluate(final int displayId) {
-        if (mDestroyed || !RuntimeCapabilities.allowsDesktop(Build.VERSION.SDK_INT)
-                || !ShellAccess.isReady() || !MagicDeskSettings.load().startDesktopOnExternalDisplay) {
-            return;
-        }
-        final DesktopDisplayInfo display;
+        if (mDestroyed) return;
+        final DisplayConnectionLayout layout = MagicDeskSettings.load().displayConnection;
+        if (!layout.active()) return;
+        final DesktopDisplayInfo[] displays;
         try {
-            display = find(DesktopDisplayCatalog.read(), displayId);
+            displays = DesktopDisplayCatalog.read();
         } catch (IOException | RuntimeException error) {
             report(displayId, false, "display catalog unavailable: " + ShellAccess.usefulMessage(error));
             return;
         }
-        if (!qualifies(display)) return;
-        final String blocked = DesktopStartAdmission.blocked();
-        if (blocked != null) {
-            report(displayId, false, blocked);
-            return;
-        }
+        if (!qualifies(find(displays, displayId))) return;
         final KeyguardManager keyguard = mContext.getSystemService(KeyguardManager.class);
         if (keyguard != null && keyguard.isKeyguardLocked()) {
             report(displayId, true, "waiting for unlock");
             mHandler.post(() -> awaitUnlock(displayId));
             return;
         }
-        if (!DesktopStartAdmission.authorize(mContext)) {
-            report(displayId, false, "device setup is incomplete; open MagicDesk to finish it");
+        runSteps(layout, layout.steps(displayId), 0, displays);
+    }
+
+    /**
+     * Task command queue. Starts one display at a time: a Desktop start is one transition,
+     * and the next display waits for its result. A failed step does not cancel the rest.
+     */
+    private void runSteps(final DisplayConnectionLayout layout, final List<DisplayConnectionLayout.Step> steps,
+            final int index, final DesktopDisplayInfo[] displays) {
+        // The user may have stopped MagicDesk while the previous step ran.
+        if (mDestroyed || index >= steps.size()) return;
+        final DisplayConnectionLayout.Step step = steps.get(index);
+        final Runnable next = () -> TaskCommandQueue.execute(() -> runSteps(layout, steps, index + 1, displays));
+        if (step.role() == DisplayConnectionLayout.Role.LINUX) {
+            Log.i(TAG, "starting the Linux desktop on display " + step.displayId());
+            LinuxDesktopDisplayLaunch.start(mContext, layout.linuxEntry(), step.displayId(), error -> {
+                final String detail = error == null ? "Linux desktop started" : ShellAccess.usefulMessage(error);
+                report(step.displayId(), error == null, detail);
+                if (error != null) {
+                    CompatibilityDiagnostics.record("DISPLAY-AUTOSTART-002",
+                            "Could not start the Linux desktop on a display", detail);
+                }
+                next.run();
+            });
             return;
         }
-        // The user may have stopped MagicDesk while the catalog and audit were read.
+        final String refused = refuseDesktop(find(displays, step.displayId()));
+        if (refused != null) {
+            report(step.displayId(), false, refused);
+            next.run();
+            return;
+        }
         if (mDestroyed) return;
-        Log.i(TAG, "starting Desktop on connected display " + displayId + " (" + display.source + ")");
-        DesktopOperations.showDesktop(display, result -> {
-            report(displayId, result.success, result.success ? "desktop started" : result.message);
+        Log.i(TAG, "starting Desktop on display " + step.displayId());
+        DesktopOperations.showDesktop(find(displays, step.displayId()), result -> {
+            report(step.displayId(), result.success, result.success ? "desktop started" : result.message);
             if (!result.success) {
                 CompatibilityDiagnostics.record("DISPLAY-AUTOSTART-001",
                         "Could not start Desktop on the connected display", result.message);
             }
+            next.run();
         });
+    }
+
+    /** Why Desktop may not start on {@code display} now, or null after admitting the start. */
+    private String refuseDesktop(final DesktopDisplayInfo display) {
+        if (!RuntimeCapabilities.allowsDesktop(Build.VERSION.SDK_INT)) return "Desktop requires Android 15";
+        if (!ShellAccess.isReady()) return "Desktop requires the privileged service";
+        if (display == null || !display.canHostDesktop) return "the display cannot host Desktop";
+        final String blocked = DesktopStartAdmission.blocked();
+        if (blocked != null) return blocked;
+        if (!DesktopStartAdmission.authorize(mContext)) return "device setup is incomplete; open MagicDesk to finish it";
+        return null;
     }
 
     private static DesktopDisplayInfo find(final DesktopDisplayInfo[] displays, final int displayId) {

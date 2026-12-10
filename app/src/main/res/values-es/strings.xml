@@ -802,7 +802,13 @@
     <string name="status_desktop_launch_unavailable">No se pudo abrir %1$s</string>
     <string name="settings_taskbar_auto_hide">Ocultar automáticamente la barra de tareas</string>
     <string name="settings_open_files_single_click">Abrir elementos del escritorio y Archivos con un clic</string>
-    <string name="settings_start_desktop_on_external_display">Iniciar el escritorio al conectar una pantalla externa</string>
+    <string name="settings_display_connection">Al conectar una pantalla</string>
+    <string name="settings_display_connection_off">No hacer nada</string>
+    <string name="settings_display_connection_roles">Externa: %1$s · Integrada: %2$s</string>
+    <string name="settings_display_role_none">Sin cambios</string>
+    <string name="settings_display_role_desktop">Escritorio</string>
+    <string name="settings_display_role_linux">Escritorio Linux</string>
+    <string name="settings_display_connection_no_linux">No hay ningún escritorio Linux instalado. Instala primero un entorno Linux con una sesión de escritorio.</string>
     <string name="settings_open_touchpad_automatically">Abrir panel táctil automáticamente</string>
     <string name="settings_keyboard_on_app_display">Mostrar teclado en la pantalla de la app</string>
     <string name="keyboard_placement_failed">Ubicación del teclado no disponible; la entrada sigue dirigida. %1$s</string>

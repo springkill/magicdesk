@@ -2,17 +2,64 @@ package io.github.mekhontsev.magicdesk;
 
 import android.app.Activity;
 import android.content.res.Configuration;
+import android.hardware.display.DisplayManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Display;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
-/** System bars belong to the Android window, not its current X11 or Wayland client. */
+/**
+ * System bars belong to the Android window, not its current X11 or Wayland client.
+ *
+ * <p>A whole-desktop viewer also ends with its output. Android moves the tasks of a removed
+ * display onto the default display, where a full-screen Linux desktop would cover the phone or
+ * its Desktop. The viewer detaches instead; the session keeps running and can be reopened.
+ */
 abstract class HostedViewerActivity extends Activity {
     private boolean clientFullscreen, hidden, imeVisible, edgeToEdge;
     private int restoreBars, restoreBehavior;
+    private int output = Display.INVALID_DISPLAY;
+    private DisplayManager displays;
+    private final DisplayManager.DisplayListener outputListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) { }
+        @Override public void onDisplayChanged(int displayId) { }
+        @Override public void onDisplayRemoved(int displayId) {
+            if (displayId != output || displayId == Display.DEFAULT_DISPLAY) return;
+            output = Display.INVALID_DISPLAY;
+            if (wholeDesktopViewer() && !isFinishing() && !isDestroyed()) detachHostedWindow();
+        }
+    };
 
     public abstract boolean wholeDesktopViewer();
+
+    /** Ends this viewer without closing its client or session. */
+    public abstract void detachHostedWindow();
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        displays = getSystemService(DisplayManager.class);
+        if (displays != null) displays.registerDisplayListener(outputListener, new Handler(Looper.getMainLooper()));
+        trackOutput();
+    }
+
+    @Override protected void onDestroy() {
+        if (displays != null) displays.unregisterDisplayListener(outputListener);
+        super.onDestroy();
+    }
+
+    /**
+     * Follows a move the user made, but not Android's evacuation of a removed output:
+     * the removal callback can arrive after the configuration change that moved this window.
+     */
+    private void trackOutput() {
+        Display display = getDisplay();
+        if (display == null || display.getDisplayId() == output) return;
+        if (output != Display.INVALID_DISPLAY && displays != null && displays.getDisplay(output) == null) return;
+        output = display.getDisplayId();
+    }
 
     final void installViewerInsets(View root) {
         SystemBarInsets.addToPadding(root, true, this, this::applyViewerInsets);
@@ -28,6 +75,7 @@ abstract class HostedViewerActivity extends Activity {
 
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        trackOutput();
         getWindow().getDecorView().requestApplyInsets();
     }
 

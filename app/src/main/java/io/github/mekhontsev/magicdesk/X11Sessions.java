@@ -370,7 +370,8 @@ final class X11Sessions {
         private synchronized void associateRecipes(List<X11Session.Window> snapshot) {
             windowRecipes.keySet().retainAll(snapshot.stream().filter(X11Session.Window::applicationWindow)
                     .map(X11Session.Window::id).toList());
-            if (recipe == null) return;
+            // A whole desktop's recipe names the desktop itself, never one of its client windows.
+            if (recipe == null || !application) return;
             String expected = graphics.startupClass();
             boolean initial = !hadApplicationWindow;
             for (var item : snapshot) if (item.applicationWindow()) {

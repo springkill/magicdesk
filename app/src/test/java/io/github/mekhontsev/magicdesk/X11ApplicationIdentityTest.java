@@ -58,6 +58,14 @@ public final class X11ApplicationIdentityTest {
                 f.windowRecipes.put(4L, f.recipe);
                 f.associateRecipes(List.of(new X11Session.Window(3, "writer"), new X11Session.Window(4, "writer", false)));
                 check(!f.windowRecipes.containsKey(4L), "later dialog classification must remove an earlier association");
+                var desktop = new Fixture();
+                desktop.application = false;
+                desktop.associateRecipes(List.of(new X11Session.Window(7, "terminal"), new X11Session.Window(8, "writer")));
+                check(desktop.windowRecipes.isEmpty() && desktop.findApplication("writer").window() == 0,
+                        "a whole desktop's first client took the desktop recipe; relaunching opened that client");
+                desktop.windowRecipes.put(9L, new Recipe("calc"));
+                desktop.associateRecipes(List.of(new X11Session.Window(9, "calc")));
+                check(desktop.findApplication("calc").window() == 9, "a forwarded launch keeps its own recipe");
                 var pending = new Fixture();
                 pending.associateRecipes(List.of(new X11Session.Window(5, "writer", false), new X11Session.Window(6, "document")));
                 check(!pending.windowRecipes.containsKey(5L) && pending.windowRecipes.containsKey(6L),

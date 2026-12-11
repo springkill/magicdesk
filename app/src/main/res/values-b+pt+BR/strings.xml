@@ -810,7 +810,6 @@
     <string name="settings_display_role_linux">Área de trabalho Linux</string>
     <string name="settings_display_connection_extended">Uma área de trabalho Linux nas duas telas</string>
     <string name="settings_display_connection_no_linux">Nenhuma área de trabalho Linux instalada. Instale primeiro um ambiente Linux com uma sessão de área de trabalho.</string>
-    <string name="settings_display_connection_no_x11">Um desktop em várias telas precisa de um desktop Linux X11. Instale um com entradas X11.</string>
     <string name="settings_open_touchpad_automatically">Abrir touchpad automaticamente</string>
     <string name="settings_keyboard_on_app_display">Mostrar teclado na tela do app</string>
     <string name="keyboard_placement_failed">Posicionamento do teclado indisponível; o roteamento de entrada continua ativo. %1$s</string>

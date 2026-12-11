@@ -501,6 +501,31 @@ boundary; see [shell layout](shell-layout.md#android-adapter). Linux surface
 admission must request it explicitly and retain the frame/region checks above.
 Ordinary application hosts retain their existing viewport policy.
 
+## Extended Desktop
+
+One whole-desktop Wayland session can span two to four displays. The desktop
+entry starts with `MAGICDESK_DESKTOP_OUTPUTS` set to the display count; the
+guest's [ShrootKit](https://github.com/springkill/shrootkit) session script
+starts its nested compositor with that many outputs (KWin `--output-count`,
+Weston `--output-count`), and each output is one host toplevel. A compositor
+creates its outputs in order and window IDs follow creation, so
+`WaylandSessions.Session.outputWindow` is the index-th toplevel by ID.
+`WaylandExtendedDesktop` starts the entry on the first display, whose viewer shows
+the first output, which the compositor treats as primary, and then opens each
+further output in its own full-screen whole-desktop `WaylandActivity` on the next
+display. A session that spans displays does not present new toplevels by
+itself; the extension places them. Each viewer keeps its own Surface, density,
+input and lifetime, and closing one keeps the session and its other outputs.
+
+The compositor arranges and scales its outputs; it does not read the Android
+display arrangement. The Android pointer crosses between viewers through
+routed display input and enters each output's window like any host pointer.
+The output count is fixed when the compositor starts: a running session with
+fewer outputs than displays is reported, not restarted. GNOME's nested shell
+opens one window, so its session script rejects several outputs. Secondary
+displays receive the same fullscreen default as an
+[extended X11 desktop](x11.md#extended-desktop), held by the session until it stops.
+
 ## Session Controls
 
 Installed Termux applications are discovered by Start. A Wayland recipe selects

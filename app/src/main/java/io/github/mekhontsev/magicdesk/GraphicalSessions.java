@@ -94,6 +94,10 @@ final class GraphicalSessions {
 
     /** The whole screen of a retained X11 session. */
     static Application wholeDesktop(X11Sessions.Session session) { return new Application(new X11(session), 0); }
+    /** One output window of a whole Wayland desktop shown across several displays. */
+    static Application desktopOutput(WaylandSessions.Session session, long window) {
+        return new Application(new Wayland(session), window);
+    }
 
     static Application findRecipe(String key) {
         var x11 = X11Sessions.findRecipe(key);

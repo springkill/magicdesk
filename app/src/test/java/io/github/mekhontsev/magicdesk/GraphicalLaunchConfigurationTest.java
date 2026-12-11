@@ -29,7 +29,7 @@ public class GraphicalLaunchConfigurationTest {
             }
             static class Session {
                 Context context; String name, presentationKey; WaylandExecution execution;
-                RecentApplicationStore.Entry recipe; boolean desktop, application; int scalePercent;
+                RecentApplicationStore.Entry recipe; boolean desktop, application; int scalePercent, outputs;
                 HostedWindowPresentation presentation;
                 LinuxAddressRequests addresses; LinuxNotifications notifications; LinuxTray tray;
                 LinuxNotifications.Replies notificationReplies = new LinuxNotifications.Replies() { };
@@ -39,14 +39,16 @@ public class GraphicalLaunchConfigurationTest {
             }
             public static void verify() {
                 var c = new Context(); var execution = new WaylandExecution();
-                check(new Session(c,"external",execution,null,false,true).application,
+                check(new Session(c,"external",execution,null,false,true,1).application,
                         "external application acquired a retained server lifetime");
-                check(!new Session(c,"desktop",execution,null,true,true).application,
+                check(!new Session(c,"desktop",execution,null,true,true,2).application,
                         "whole desktop acquired an individual application lifetime");
-                check(!new Session(c,"server",execution,null,false,false).application,
+                check(new Session(c,"spanning",execution,null,true,true,2).outputs == 2,
+                        "a whole desktop lost its requested output count");
+                check(!new Session(c,"server",execution,null,false,false,1).application,
                         "retained server acquired an individual application lifetime");
                 var recipe = new RecentApplicationStore.Entry("/launcher.desktop");
-                check(new Session(c,"shortcut",execution,recipe,false,true).application,
+                check(new Session(c,"shortcut",execution,recipe,false,true,1).application,
                         "shortcut lost application lifetime");
             }
             """);

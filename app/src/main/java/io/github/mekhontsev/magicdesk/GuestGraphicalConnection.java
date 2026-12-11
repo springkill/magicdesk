@@ -50,7 +50,10 @@ final class GuestGraphicalConnection {
                 + " --env \"MAGICDESK_APPEARANCE_TOKEN=${MAGICDESK_APPEARANCE_TOKEN:-}\""
                 + " --env \"MAGICDESK_GUEST_FILES_SOCKET=$MAGICDESK_GUEST_FILES_SOCKET\""
                 + " --env \"MAGICDESK_GUEST_FILES_TOKEN=$MAGICDESK_GUEST_FILES_TOKEN\"" : "";
-        String attachments = fileOptions
+        // A Wayland desktop shown across several displays asks for one host window per display.
+        String outputs = protocol == GraphicalProtocol.WAYLAND
+                ? " --env \"" + WaylandSessions.DESKTOP_OUTPUTS + "=${" + WaylandSessions.DESKTOP_OUTPUTS + ":-1}\"" : "";
+        String attachments = fileOptions + outputs
                 + (protocol == GraphicalProtocol.X11 ? " --socket-resource-path " : " --socket-path ") + source + " " + endpoint
                 + (protocol == GraphicalProtocol.X11 ? " --socket-resource-abstract " + source + " " + endpoint : "");
         return "set -eu; " + options.invocation(plan, GuestLaunchPlan.Cli.MAGICDESK, attachments);

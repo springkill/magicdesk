@@ -762,8 +762,9 @@ source, display placement and full-screen presentation; it needs neither
 Desktop nor HOME. For a qualifying display, each deferral, skip, start and
 failure is recorded in the automation event journal as `display/autoStart`. A
 failed Desktop step also records `DISPLAY-AUTOSTART-001`, a failed Linux step
-`DISPLAY-AUTOSTART-002`. The spanning layout is one step,
-`X11ExtendedDesktop.start` on the connected and built-in displays, and records
+`DISPLAY-AUTOSTART-002`. The spanning layout is one step on the connected and
+built-in displays, `WaylandExtendedDesktop.start` for a Wayland entry and
+`X11ExtendedDesktop.start` otherwise, and records
 `DISPLAY-AUTOSTART-003` when it fails. After it succeeds and the privileged
 service is ready, display input is acquired for the connected display so the
 pointer can cross between the two viewers. Desktop takes HOME on the new display, so a locked

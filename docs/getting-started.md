@@ -452,9 +452,12 @@ what starts as a wired, wireless or simulated secondary display connects: Deskto
 or a full-screen Linux desktop on the new display, and optionally Desktop or the
 Linux desktop on the phone's own screen. Choosing a Linux role asks which
 installed Linux desktop session to open; Wayland sessions are listed first and
-preselected. **One Linux desktop across both displays** lists only X11 sessions and
-opens a single X11 desktop that extends over both screens as placed in
-**Settings > Display input > Display arrangement**; the pointer moves between them. It needs MagicDesk to be running, so open
+preselected. **One Linux desktop across both displays** opens a single desktop
+over both screens; the pointer moves between them. A Wayland session (Plasma or
+Weston) shows one of its monitors on each screen, with the new display as the
+primary one; an X11 session extends one screen over both as placed in
+**Settings > Display input > Display arrangement**. A Wayland session must be
+installed with a current ShrootKit; run **Continue setup** for older environments. It needs MagicDesk to be running, so open
 it once after each reboot, and it waits for the phone to be unlocked. Displays that
 were already connected, a Desktop or Linux desktop you closed, and virtual displays
 created by applications are left alone. **Show desktop** returns to the selected workspace, keeping its managed

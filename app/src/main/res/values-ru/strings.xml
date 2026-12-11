@@ -822,7 +822,6 @@
     <string name="settings_display_role_linux">Рабочий стол Linux</string>
     <string name="settings_display_connection_extended">Один рабочий стол Linux на обоих экранах</string>
     <string name="settings_display_connection_no_linux">Рабочий стол Linux не установлен. Сначала установите окружение Linux с сеансом рабочего стола.</string>
-    <string name="settings_display_connection_no_x11">Для одного рабочего стола на нескольких дисплеях нужен рабочий стол Linux на X11. Установите его с входами X11.</string>
     <string name="settings_open_touchpad_automatically">Открывать тачпад автоматически</string>
     <string name="settings_keyboard_on_app_display">Клавиатура на экране приложения</string>
     <string name="keyboard_placement_failed">Размещение экранной клавиатуры недоступно; перенаправление ввода остаётся активно. %1$s</string>

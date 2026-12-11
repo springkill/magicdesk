@@ -53,17 +53,27 @@ final class WaylandSessions {
         if (name == null || name.isBlank() || name.length() > 128)
             throw new IllegalArgumentException("Session name must contain 1 to 128 characters");
         String cwd = DesktopExecWorkingDirectory.normalize(directory);
+        if (graphics.outputs() > 1) {
+            if (command == null || command.isBlank()) throw new IllegalArgumentException("A Linux desktop command is required");
+            // The guest's desktop session asks its nested compositor for one host window per output.
+            command = "export " + DESKTOP_OUTPUTS + "=" + graphics.outputs() + "\n" + command;
+        }
+        final String startup = command;
         Session session = new Session(context.getApplicationContext(), name.trim(), new WaylandExecution(context, backend, graphics.keyboardDirectory(),
-                graphics.fileEnvironment(), graphics.desktop(), graphics.connectionMode()), recipe, graphics.desktop(), application);
+                graphics.fileEnvironment(), graphics.desktop(), graphics.connectionMode()), recipe, graphics.desktop(), application,
+                graphics.outputs());
         synchronized (SESSIONS) {
             SESSIONS.put(session.id(), session);
-            if (!MAIN.post(() -> session.start(command, cwd))) {
+            if (!MAIN.post(() -> session.start(startup, cwd))) {
                 SESSIONS.remove(session.id(), session);
                 throw new IllegalStateException("Wayland startup queue is unavailable");
             }
         }
         return session;
     }
+
+    /** The guest environment variable that asks a whole desktop for several host windows. */
+    static final String DESKTOP_OUTPUTS = "MAGICDESK_DESKTOP_OUTPUTS";
 
     static Session find(String id) { synchronized (SESSIONS) { return SESSIONS.get(id); } }
     static List<Session> list() { synchronized (SESSIONS) { return List.copyOf(SESSIONS.values()); } }
@@ -128,6 +138,8 @@ final class WaylandSessions {
         private RecentLaunchScope recentScope;
         private final boolean application;
         final boolean desktop;
+        /** Host windows the whole desktop was asked for; its compositor creates them in output order. */
+        final int outputs;
         private final HostedApplicationLifetime applicationLifetime = new HostedApplicationLifetime();
         private final Runnable applicationTimeout = () -> fail(new IOException("Wayland application did not open a window"));
         private final BroadcastReceiver admission = new BroadcastReceiver() {
@@ -237,9 +249,11 @@ final class WaylandSessions {
             });
         }
 
-        Session(Context context, String name, WaylandExecution execution, RecentApplicationStore.Entry recipe, boolean desktop, boolean application) {
+        Session(Context context, String name, WaylandExecution execution, RecentApplicationStore.Entry recipe, boolean desktop, boolean application,
+                int outputs) {
             this.context = context; this.name = name; this.execution = execution;
             this.recipe = recipe; this.desktop = desktop; this.application = application && !desktop;
+            this.outputs = outputs;
             presentationKey = GraphicalPresentationPreferences.key(execution.commands.scope,
                     recipe == null ? "" : recipe.sourcePath());
             scalePercent = GraphicalPresentationPreferences.load(context, presentationKey);
@@ -363,6 +377,19 @@ final class WaylandSessions {
         @Override public synchronized int hostTaskId(long window) {
             return hosts.entrySet().stream().filter(entry -> window == 0 || entry.getValue() == window)
                     .map(Map.Entry::getKey).findFirst().orElse(-1);
+        }
+        /**
+         * The mapped toplevel of output {@code index} of a whole desktop with several outputs, or 0
+         * until it maps. A nested compositor creates its output windows in order, and window IDs
+         * follow creation, so the index-th toplevel by ID is that output.
+         */
+        long outputWindow(int index) {
+            if (!desktop || index < 0 || index >= outputs) return 0;
+            var toplevels = windows().stream().filter(item -> item.parent() == 0)
+                    .sorted(java.util.Comparator.comparingLong(WaylandSession.Window::id)).toList();
+            if (index >= toplevels.size()) return 0;
+            var window = toplevels.get(index);
+            return window.mapped() ? window.id() : 0;
         }
         RecentApplicationStore.Entry recipe() { return recipe; }
         RecentApplicationStore.Entry windowRecipe(long window) {
@@ -522,7 +549,10 @@ final class WaylandSessions {
             presentation.retain(windows().stream().map(WaylandSession.Window::id).collect(java.util.stream.Collectors.toSet()));
             windowControlOwners.retain(windows().stream().map(WaylandSession.Window::id).toList());
             for (var listener : listeners) listener.changed();
-            if (ready()) for (var window : windows()) if (window.mapped()) presentation.present(window.id());
+            // The outputs of a desktop across several displays each open on their own display
+            // (WaylandExtendedDesktop), not beside the first one.
+            if (ready() && !(desktop && outputs > 1))
+                for (var window : windows()) if (window.mapped()) presentation.present(window.id());
             GraphicalSessions.changed(id(), "changed");
         }
         @Override public void frame(long output, int width, int height) {

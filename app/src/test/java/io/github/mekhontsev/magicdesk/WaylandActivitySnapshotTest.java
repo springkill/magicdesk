@@ -18,6 +18,8 @@ public final class WaylandActivitySnapshotTest {
             static class Session {
                 String name="Wayland";
                 boolean desktop;
+                int outputs=1;
+                long outputWindow(int index) { throw new AssertionError("a one-output desktop chose an output"); }
                 int reads;
                 Presentation presentation=new Presentation();
                 List<WaylandSession.Window> catalog=List.of(new WaylandSession.Window(7,true,"Browser"));

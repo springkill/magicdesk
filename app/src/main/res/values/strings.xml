@@ -808,7 +808,6 @@
     <string name="settings_display_role_linux">Linux desktop</string>
     <string name="settings_display_connection_extended">One Linux desktop across both displays</string>
     <string name="settings_display_connection_no_linux">No Linux desktop is installed. Install a Linux environment with a desktop session first.</string>
-    <string name="settings_display_connection_no_x11">One desktop across several displays needs an X11 Linux desktop. Install one with X11 entries.</string>
     <string name="settings_open_touchpad_automatically">Open touchpad automatically</string>
     <string name="settings_keyboard_on_app_display">Show keyboard on app display</string>
     <string name="keyboard_placement_failed">Screen keyboard placement unavailable; input routing remains active. %1$s</string>

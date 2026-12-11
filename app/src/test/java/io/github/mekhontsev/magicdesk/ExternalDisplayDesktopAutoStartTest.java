@@ -122,8 +122,33 @@ public final class ExternalDisplayDesktopAutoStartTest {
                 static void start(Context context, String entry, List<Integer> displays,
                         java.util.function.Consumer<Throwable> complete) {
                     check(context != null, "extension context");
-                    extended.add(displays + " " + entry);
+                    extended.add("x11 " + displays + " " + entry);
                     complete.accept(linuxError);
+                }
+            }
+            static class WaylandExtendedDesktop {
+                static void start(Context context, String entry, List<Integer> displays,
+                        java.util.function.Consumer<Throwable> complete) {
+                    check(context != null, "extension context");
+                    extended.add("wayland " + displays + " " + entry);
+                    complete.accept(linuxError);
+                }
+            }
+            interface Consumer<T> extends java.util.function.Consumer<T> { }
+            enum GraphicalProtocol { X11, WAYLAND }
+            record GraphicalLaunchOptions(GraphicalProtocol protocol) { }
+            static class DesktopEntry { }
+            static class DesktopApplicationShortcut extends DesktopEntry {
+                final GraphicalLaunchOptions graphics;
+                DesktopApplicationShortcut(GraphicalLaunchOptions graphics) { this.graphics = graphics; }
+            }
+            static class DesktopEntrySource {
+                static final DesktopEntrySource GUEST = new DesktopEntrySource();
+                DesktopEntry read(Context context, String path) throws IOException {
+                    check(context != null, "catalog context");
+                    if (path.contains("missing")) throw new IOException("entry removed");
+                    return new DesktopApplicationShortcut(new GraphicalLaunchOptions(
+                            path.contains("plasma") ? GraphicalProtocol.WAYLAND : GraphicalProtocol.X11));
                 }
             }
             static class MagicDeskRuntime {
@@ -500,10 +525,24 @@ public final class ExternalDisplayDesktopAutoStartTest {
                     reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, LINUX);
                     f = new Fixture();
                     f.onDisplayAdded(7); drain();
-                    check(extended.equals(List.of("[7, 0] /g/xfce.desktop")) && linuxStarts.isEmpty()
+                    check(extended.equals(List.of("x11 [7, 0] /g/xfce.desktop")) && linuxStarts.isEmpty()
                             && started.isEmpty(), "Linux on both displays was not one extended desktop: " + extended);
                     check(inputSelections.equals(List.of(7)) && journal.equals(List.of("display=7 Linux desktop extended")),
                             "the extended desktop did not route input to its primary display: " + journal);
+
+                    reset(); catalog.add(wired); catalog.add(phone);
+                    layout = new DisplayConnectionLayout(LINUX, LINUX, "/g/plasma.desktop");
+                    f.onDisplayAdded(7); drain();
+                    check(extended.equals(List.of("wayland [7, 0] /g/plasma.desktop")) && linuxStarts.isEmpty()
+                            && inputSelections.equals(List.of(7)),
+                            "a Wayland desktop did not open one output per display: " + extended);
+
+                    reset(); catalog.add(wired); catalog.add(phone);
+                    layout = new DisplayConnectionLayout(LINUX, LINUX, "/g/missing.desktop");
+                    f.onDisplayAdded(7); drain();
+                    check(extended.isEmpty() && inputSelections.isEmpty() && diagnostics == 1
+                            && journal.equals(List.of("display=7 entry removed")),
+                            "an unreadable desktop entry was hidden: " + journal);
 
                     reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, LINUX); shellReady = false;
                     f.onDisplayAdded(7); drain();
@@ -511,10 +550,10 @@ public final class ExternalDisplayDesktopAutoStartTest {
                             "an extended desktop required the privileged service or selected input without it");
 
                     reset(); catalog.add(wired); catalog.add(phone); layout = roles(LINUX, LINUX);
-                    linuxError = new IllegalStateException("only an X11 desktop can span several displays");
+                    linuxError = new IllegalStateException("the running Linux desktop has 1 output(s)");
                     f.onDisplayAdded(7); drain();
                     check(diagnostics == 1 && inputSelections.isEmpty()
-                            && journal.equals(List.of("display=7 only an X11 desktop can span several displays")),
+                            && journal.equals(List.of("display=7 the running Linux desktop has 1 output(s)")),
                             "an extension failure was hidden: " + journal);
 
                     reset(); catalog.add(wired); catalog.add(new DesktopDisplayInfo(0, "phone", false, false));

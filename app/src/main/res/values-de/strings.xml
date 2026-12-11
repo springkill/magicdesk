@@ -802,7 +802,6 @@
     <string name="settings_display_role_linux">Linux-Desktop</string>
     <string name="settings_display_connection_extended">Ein Linux-Desktop über beide Bildschirme</string>
     <string name="settings_display_connection_no_linux">Kein Linux-Desktop installiert. Installieren Sie zuerst eine Linux-Umgebung mit einer Desktop-Sitzung.</string>
-    <string name="settings_display_connection_no_x11">Ein Desktop über mehrere Displays braucht einen X11-Linux-Desktop. Installieren Sie einen mit X11-Einträgen.</string>
     <string name="settings_open_touchpad_automatically">Touchpad automatisch öffnen</string>
     <string name="settings_keyboard_on_app_display">Tastatur auf App-Bildschirm anzeigen</string>
     <string name="keyboard_placement_failed">Positionierung der Bildschirmtastatur nicht verfügbar; Eingaberouting bleibt aktiv. %1$s</string>

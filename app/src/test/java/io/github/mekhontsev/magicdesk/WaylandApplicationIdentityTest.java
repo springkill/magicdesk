@@ -25,7 +25,8 @@ public final class WaylandApplicationIdentityTest {
             Runnable applicationTimeout=()->{};
             Object recentScope=new Object();
             int recorded;
-            boolean application=true,closed;
+            boolean application=true,closed,desktop;
+            int outputs=1;
             HostedApplicationLifetime applicationLifetime=new HostedApplicationLifetime();
             String id() { return "session"; }
             static class GraphicalSessions {
@@ -118,5 +119,29 @@ public final class WaylandApplicationIdentityTest {
             """ + RuntimeSourceFixture.methods("WaylandSessions", "recipeWindow", "windowRecipe", "host", "hostTaskId", "releaseHost", "forgetRecipe")
                     .replace("RecentApplicationStore.Entry", "Recipe"),
                 "HostedApplicationLifetime");
+    }
+
+    @Test public void desktopOutputsFollowCompositorCreationOrder() throws Exception {
+        RuntimeSourceFixture.verify("io.github.mekhontsev.magicdesk", """
+            static class WaylandSession {
+                record Window(long id, boolean mapped, long parent) { }
+            }
+            boolean desktop=true;
+            int outputs=2;
+            List<WaylandSession.Window> catalog=List.of();
+            List<WaylandSession.Window> windows() { return catalog; }
+            public static void verify() {
+                Fixture f=new Fixture();
+                check(f.outputWindow(0)==0 && f.outputWindow(1)==0,"an output was chosen before it existed");
+                f.catalog=List.of(new WaylandSession.Window(9,true,0),new WaylandSession.Window(4,false,0));
+                check(f.outputWindow(0)==0 && f.outputWindow(1)==9,"an unmapped first output was skipped");
+                f.catalog=List.of(new WaylandSession.Window(12,true,4),new WaylandSession.Window(9,true,0),
+                        new WaylandSession.Window(4,true,0));
+                check(f.outputWindow(0)==4 && f.outputWindow(1)==9,"outputs did not follow creation order");
+                check(f.outputWindow(2)==0 && f.outputWindow(-1)==0,"an output beyond the requested count");
+                f.desktop=false;
+                check(f.outputWindow(0)==0,"an application session chose a desktop output");
+            }
+            """ + RuntimeSourceFixture.methods("WaylandSessions", "outputWindow"));
     }
 }

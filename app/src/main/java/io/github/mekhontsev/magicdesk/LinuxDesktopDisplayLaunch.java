@@ -30,13 +30,12 @@ final class LinuxDesktopDisplayLaunch {
     }
 
     /**
-     * The desktops a display layout can open, in the order offered. One desktop across several
-     * displays needs X11; on one display Wayland desktops come first and are the default.
+     * The desktops a display layout offers, in order. Wayland desktops come first and are the
+     * default, on one display and across several: X11 spans displays as monitors of one screen,
+     * Wayland as one nested-compositor output per display.
      */
-    static <T> List<T> forLayout(final List<T> desktops, final Function<T, GraphicalProtocol> protocol,
-            final boolean spans) {
+    static <T> List<T> forLayout(final List<T> desktops, final Function<T, GraphicalProtocol> protocol) {
         return desktops.stream()
-                .filter(desktop -> !spans || protocol.apply(desktop) == GraphicalProtocol.X11)
                 .sorted(Comparator.comparingInt(desktop -> protocol.apply(desktop) == GraphicalProtocol.WAYLAND ? 0 : 1))
                 .toList();
     }
@@ -52,7 +51,16 @@ final class LinuxDesktopDisplayLaunch {
      */
     static void start(final Context context, final String entryPath, final int displayId,
             final Consumer<Throwable> complete) {
-        final DesktopLaunchRequest request;
+        start(context, entryPath, displayId, 1, complete);
+    }
+
+    /**
+     * As {@link #start(Context, String, int, Consumer)}, asking a Wayland desktop for {@code outputs}
+     * host windows. The viewer on {@code displayId} shows the first; the caller places the others.
+     */
+    static void start(final Context context, final String entryPath, final int displayId, final int outputs,
+            final Consumer<Throwable> complete) {
+        DesktopLaunchRequest request;
         final ToolLaunchTarget target = ToolLaunchTarget.display(displayId);
         final String uniqueId;
         try {
@@ -66,6 +74,9 @@ final class LinuxDesktopDisplayLaunch {
             request = ApplicationEntryLauncher.present(
                     DesktopLaunchRequest.from(application, DesktopLaunchArguments.empty(), entryPath), target,
                     DesktopLaunchPresentation.forMode(DesktopLaunchMode.FULLSCREEN));
+            if (outputs != 1) {
+                request = request.withExec(request.exec.withGraphics(request.exec.graphics.withOutputs(outputs)));
+            }
             uniqueId = DesktopDisplayCatalog.require(displayId, null).uniqueId;
         } catch (IOException | RuntimeException error) {
             complete.accept(error);

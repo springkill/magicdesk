@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Applies the user's {@link DisplayConnectionLayout} as an external display connects:
@@ -100,13 +101,13 @@ final class ExternalDisplayDesktopAutoStart {
 
     /**
      * Task command queue. One Linux desktop across the arriving display (its primary monitor)
-     * and the built-in display. The pointer crosses between them only while display input is
+     * and the built-in display: one X11 screen spanning both, or one Wayland output on each. The pointer crosses between them only while display input is
      * routed, so the extended desktop selects input on its primary display, as Desktop does
      * after preparation.
      */
     private void startExtended(final DisplayConnectionLayout layout, final int displayId) {
         Log.i(TAG, "extending the Linux desktop across displays " + displayId + " and 0");
-        X11ExtendedDesktop.start(mContext, layout.linuxEntry(), List.of(displayId, Display.DEFAULT_DISPLAY), error -> {
+        final Consumer<Throwable> done = error -> {
             final String detail = error == null ? "Linux desktop extended" : ShellAccess.usefulMessage(error);
             report(displayId, error == null, detail);
             if (error != null) {
@@ -118,7 +119,22 @@ final class ExternalDisplayDesktopAutoStart {
             MagicDeskRuntime.selectInputDisplay(displayId, result -> {
                 if (!result.success) report(displayId, false, "input stays unrouted: " + result.message);
             });
-        });
+        };
+        final GraphicalProtocol protocol;
+        try {
+            final DesktopEntry entry = DesktopEntrySource.GUEST.read(mContext, layout.linuxEntry());
+            protocol = entry instanceof DesktopApplicationShortcut shortcut && shortcut.graphics != null
+                    ? shortcut.graphics.protocol() : GraphicalProtocol.X11;
+        } catch (IOException | RuntimeException error) {
+            mHandler.post(() -> done.accept(error));
+            return;
+        }
+        final List<Integer> displays = List.of(displayId, Display.DEFAULT_DISPLAY);
+        if (protocol == GraphicalProtocol.WAYLAND) {
+            WaylandExtendedDesktop.start(mContext, layout.linuxEntry(), displays, done);
+        } else {
+            X11ExtendedDesktop.start(mContext, layout.linuxEntry(), displays, done);
+        }
     }
 
     /**

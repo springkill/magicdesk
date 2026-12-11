@@ -7,7 +7,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -41,11 +43,10 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
     private static final String TAG = "MagicDeskEdgeCrossing";
     private static final long LANDING_STEP_TIMEOUT_MS = 250L;
     private static final long ROUTE_MOVE_TIMEOUT_MS = 2_000L;
-    // Android estimates pointer speed from the interval since the previous motion; a correction
-    // sent right after a report is strongly accelerated, so each correction waits briefly.
-    private static final long CORRECTION_PACING_MS = 40L;
-    // The landing catcher spans this fraction of the display measured inward from the edge.
-    private static final int CATCHER_FRACTION = 3;
+    // Android estimates pointer speed from the interval since the previous motion. One frame
+    // after a report keeps every correction on the same, fully accelerated path whose gain the
+    // landing learns, without making the hidden cursor wait.
+    private static final long CORRECTION_PACING_MS = 16L;
 
     private final Context mContext;
     private final Handler mHandler;
@@ -70,6 +71,8 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
     private DisplayArrangementSet mSet;
     private DisplayArrangement mArrangement;
     private PointerLanding mLanding;
+    // Android's acceleration for the phone pointer, as the last answered landing measured it.
+    private float mLandingGain = PointerLanding.INITIAL_GAIN;
     private int mLandingDisplay = -1;
     private Strip mCatcher;
     private boolean mAwaitingReport;
@@ -245,12 +248,16 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
     }
 
     /**
-     * Widens the arrival strip while a landing runs. Users keep moving inward after crossing,
-     * which would carry the cursor off a one-pixel strip before its position is corrected.
-     * Hover over the band is consumed for the few hundred milliseconds of a landing.
+     * Spreads the arrival strip over its whole display while a landing runs, with no pointer
+     * icon. Android first shows a moved pointer at the display's centre and the landing then
+     * pushes it to the arrival point; the cursor stays hidden until it is there. Users also keep
+     * moving inward after crossing, which would carry the cursor off a one-pixel strip before its
+     * position is corrected. Hover on the arrival display is consumed for the few hundred
+     * milliseconds of a landing.
      */
     private void setCatcher(final int displayId, final DisplayArrangement.Edge edge) {
         if (mCatcher != null) {
+            mCatcher.view().setPointerIcon(null);
             layout(mCatcher, 1);
             update(mCatcher);
             mCatcher = null;
@@ -259,7 +266,8 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
         for (final Strip strip : mStrips.getOrDefault(displayId, List.of())) {
             if (strip.edge() != edge) continue;
             final boolean vertical = edge == DisplayArrangement.Edge.LEFT || edge == DisplayArrangement.Edge.RIGHT;
-            layout(strip, Math.max(1, (vertical ? strip.displayWidth() : strip.displayHeight()) / CATCHER_FRACTION));
+            strip.view().setPointerIcon(PointerIcon.getSystemIcon(strip.view().getContext(), PointerIcon.TYPE_NULL));
+            layout(strip, vertical ? strip.displayWidth() : strip.displayHeight());
             update(strip);
             mCatcher = strip;
             return;
@@ -306,6 +314,11 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
         };
     }
 
+    private static boolean fromPhonePointer(final MotionEvent event) {
+        final InputDevice device = event.getDevice();
+        return device != null && DesktopMouseDevice.isMagicDesk(device.getVendorId(), device.getProductId());
+    }
+
     private void onHover(final int displayId, final DisplayArrangement.Edge edge, final MotionEvent event,
             final float along, final boolean atEdge) {
         final int action = event.getActionMasked();
@@ -318,8 +331,10 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
         }
         if (action != MotionEvent.ACTION_HOVER_ENTER && action != MotionEvent.ACTION_HOVER_MOVE) return;
         if (mLanding != null) {
-            // Only the first report after each sent move measures that move.
-            if (displayId == mLandingDisplay && edge == mLanding.edge() && mAwaitingReport) {
+            // Only the first report after each sent move measures that move. The phone pointer's
+            // own report follows its move; the user's mouse can report before the move applies.
+            if (displayId == mLandingDisplay && edge == mLanding.edge() && mAwaitingReport
+                    && fromPhonePointer(event)) {
                 mAwaitingReport = false;
                 mHandler.removeCallbacks(mLandingTimeout);
                 Log.d(TAG, "landing report along=" + Math.round(along));
@@ -346,7 +361,8 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
         final boolean vertical = crossing.arrivalEdge() == DisplayArrangement.Edge.LEFT
                 || crossing.arrivalEdge() == DisplayArrangement.Edge.RIGHT;
         final PointerLanding landing = new PointerLanding(crossing.arrivalEdge(),
-                vertical ? crossing.y() : crossing.x(), vertical ? target.height() : target.width());
+                vertical ? crossing.y() : crossing.x(), vertical ? target.height() : target.width(),
+                mLandingGain);
         mLanding = landing;
         mLandingDisplay = target.displayId();
         setCatcher(target.displayId(), crossing.arrivalEdge());
@@ -385,7 +401,8 @@ final class PointerEdgeCrossing implements DisplayManager.DisplayListener {
 
     private void finishLanding() {
         mHandler.removeCallbacks(mLandingTimeout);
-        Log.i(TAG, "landing finished display=" + mLandingDisplay);
+        if (mLanding != null && mLanding.converged()) mLandingGain = mLanding.gain();
+        Log.i(TAG, "landing finished display=" + mLandingDisplay + " gain=" + mLandingGain);
         // The final move stepped inward, off the one-pixel strip, so it cannot cross back.
         cancelLanding();
         reconcile();

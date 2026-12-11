@@ -80,7 +80,8 @@ public final class DisplayInputRoutingSession implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw new IOException("input inventory interrupted", error);
         }
-        mLease.retarget(uniqueId, selectPorts(dump));
+        // One inventory per crossing: it selects the ports and anchors the ownership checks.
+        mLease.retarget(uniqueId, selectPorts(dump), FrameworkInputRoutingSnapshot.parse(dump));
         mDisplayId = displayId;
         mDisplayUniqueId = uniqueId;
     }

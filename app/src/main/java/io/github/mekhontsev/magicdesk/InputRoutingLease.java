@@ -67,7 +67,11 @@ final class InputRoutingLease {
         if (target == null || target.isEmpty()) {
             throw new IllegalArgumentException("missing routing display identity");
         }
-        final FrameworkInputRoutingSnapshot before = mApi.snapshot();
+        reconcile(target, ports, mApi.snapshot());
+    }
+
+    private void reconcile(final String target, final Set<String> ports,
+            final FrameworkInputRoutingSnapshot before) throws IOException {
         for (final String port : new ArrayList<>(mOwned.keySet())) {
             if (!ports.contains(port)) {
                 restore(port, before);
@@ -123,13 +127,14 @@ final class InputRoutingLease {
     /**
      * Moves every owned route to another display in place, keeping each port's original
      * pre-lease state. The journal records both targets until all routes have moved, so
-     * recovery after an interrupted retarget still restores every port.
+     * recovery after an interrupted retarget still restores every port. {@code before} is the
+     * caller's inventory from the same crossing, which also selected {@code ports}.
      */
-    void retarget(final String target, final Set<String> ports) throws IOException {
+    void retarget(final String target, final Set<String> ports,
+            final FrameworkInputRoutingSnapshot before) throws IOException {
         if (target == null || target.isEmpty()) {
             throw new IllegalArgumentException("missing routing display identity");
         }
-        final FrameworkInputRoutingSnapshot before = mApi.snapshot();
         final Map<String, Entry> moving = new LinkedHashMap<>();
         for (final Map.Entry<String, Entry> item : mOwned.entrySet()) {
             final Entry owned = item.getValue();
@@ -154,10 +159,12 @@ final class InputRoutingLease {
             mOwned.putAll(previous);
             throw error;
         }
+        final Map<String, String> moved = new LinkedHashMap<>();
         for (final Map.Entry<String, Entry> item : moving.entrySet()) {
             if (!Objects.equals(before.uniqueIds.get(item.getKey()), target)) {
                 mApi.setUniqueId(item.getKey(), target);
             }
+            moved.put(item.getKey(), target);
         }
         final Map<String, Entry> settled = new LinkedHashMap<>();
         for (final Map.Entry<String, Entry> item : moving.entrySet()) {
@@ -167,7 +174,8 @@ final class InputRoutingLease {
         mOwned.clear();
         mOwned.putAll(settled);
         mStorage.write(mOwned);
-        reconcile(target, ports);
+        // Every acknowledged move is known here; another inventory would only delay the crossing.
+        reconcile(target, ports, before.withUniqueIds(moved));
     }
 
     void release() throws IOException {

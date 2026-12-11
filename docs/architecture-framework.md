@@ -413,13 +413,20 @@ service (the overlay owner) runs. `PointerEdgeCrossing` adds one-pixel
 accessibility overlay strips along each shared edge. A hover on the outermost
 pixel moves the existing route in place through `InputRoutingLease.retarget`;
 the journal records the previous target so recovery restores the original
-association. Keyboard placement follows the route. Android then recenters the
-cursor on the new display, and `PointerLanding` corrects it with the virtual
-phone pointer: it pushes against the arrival edge, then closes the loop along
-that edge from hover reports, estimating Android's acceleration from each step.
-The arrival strip widens to a third of the display while a landing runs, because
-users keep moving inward after crossing; hover over that band is consumed for
-that time. Every wait has a timeout that stops the landing where the cursor is.
+association. A crossing reads one input inventory: it selects the routed ports
+and anchors the ownership checks, and the acknowledged moves complete the
+lease without another `dumpsys input`. Keyboard placement follows the route; a placement the display
+refuses is reported once per input acquisition, not on every crossing. Android
+then recenters the cursor on the new display, and `PointerLanding` corrects it
+with the virtual phone pointer: it pushes against the arrival edge, then closes
+the loop along that edge from hover reports, one frame apart, refining Android's
+acceleration from each step. Steps too small to measure against the user's own
+motion keep the known gain, and the gain an answered landing learned seeds the
+next one. An error within one percent of the edge is accepted, because every
+step keeps the cursor hidden. While a landing runs, the arrival strip covers its whole display
+with no pointer icon, so the cursor is not seen at the centre and appears only
+at the arrival point; users also keep moving inward after crossing. Hover and
+clicks on the arrival display are consumed for that time. Every wait has a timeout that stops the landing where the cursor is.
 A pressed button produces no hover, so drags do not cross. Android 14 routes
 every pointer to one global display and does not support crossing. The
 **Move the pointer across display edges** setting turns the feature off.

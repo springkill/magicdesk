@@ -248,6 +248,64 @@ public final class DisplayInputSessionLifecycleTest {
                 """);
     }
 
+    @Test public void aMovedRouteStartsTheLandingBeforeKeyboardPlacement() throws Exception {
+        RuntimeSourceFixture.verify(fixture() + """
+                public static void verify() throws Exception {
+                    Fixture f = new Fixture();
+                    ShellAccess.proceed.countDown();
+                    f.reconcile(0, false);
+                    f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    ShellInputRoutingHandle.order.clear();
+                    f.retarget(40, false, () -> ShellInputRoutingHandle.order.add("ready"));
+                    f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    check(ShellInputRoutingHandle.order.equals(List.of("ready", "placement")),
+                            "keyboard placement held the cursor at the display centre: "
+                                    + ShellInputRoutingHandle.order);
+                    check(ShellAccess.route.keyboardOnAppDisplay == f.mKeyboardOnAppDisplay
+                            && ShellAccess.route.id == 40, "the moved route lost its placement");
+                    f.stop(ignored -> {});
+                    f.mWorker.shutdown();
+                    check(f.mWorker.awaitTermination(2, TimeUnit.SECONDS), "worker leaked");
+                }
+                """);
+    }
+
+    @Test public void aDisplayThatRefusesPlacementIsReportedOncePerAcquisition() throws Exception {
+        RuntimeSourceFixture.verify(fixture() + """
+                public static void verify() throws Exception {
+                    Fixture f = new Fixture();
+                    var reports = new ArrayList<String>();
+                    f.mKeyboardFailure = reports::add;
+                    ShellAccess.proceed.countDown();
+                    f.reconcile(0, false);
+                    f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    ShellInputRoutingHandle.refusing = 40;
+                    for (int round = 0; round < 3; round++) {
+                        f.retarget(40, false, () -> {});
+                        f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                        check(!f.mKeyboardError.isEmpty(), "refused placement was not recorded");
+                        f.retarget(0, false, () -> {});
+                        f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                        check(f.mKeyboardError.isEmpty(), "placement on the built-in display kept the warning");
+                    }
+                    check(reports.size() == 1, "crossing back and forth repeated the warning: " + reports);
+                    f.retarget(40, false, () -> {});
+                    f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    f.setKeyboardOnAppDisplay(true, null);
+                    f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    check(reports.size() == 2, "an explicit preference change hid its own failure: " + reports);
+                    f.stop(ignored -> {});
+                    f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    f.reconcile(40, false);
+                    f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    check(reports.size() == 3, "a new acquisition hid the failure: " + reports);
+                    f.stop(ignored -> {});
+                    f.mWorker.shutdown();
+                    check(f.mWorker.awaitTermination(2, TimeUnit.SECONDS), "worker leaked");
+                }
+                """);
+    }
+
     @Test public void staleKeyboardWarningCannotOutliveReleaseOrSuccessfulSwitch() throws Exception {
         RuntimeSourceFixture.verify(fixture() + """
                 public static void verify() throws Exception {
@@ -322,7 +380,7 @@ public final class DisplayInputSessionLifecycleTest {
                 volatile long mGeneration;
                 boolean mDestroyed, mDesktopShortcuts, mTransitioning, mRetargeted;
                 volatile boolean mKeyboardOnAppDisplay, mPointerHelper;
-                String mError = "", mKeyboardError = "";
+                String mError = "", mKeyboardError = "", mKeyboardFailureReported = "";
                 ShellInputRoutingHandle mRouting;
                 static class Mouse {
                     volatile boolean active;
@@ -346,14 +404,19 @@ public final class DisplayInputSessionLifecycleTest {
                     static void noteReady() {}
                 }
                 static class ShellInputRoutingHandle {
-                    final int id;
+                    int id;
                     volatile boolean active = true, fail, failIme;
                     boolean keyboardOnAppDisplay;
+                    static int refusing = -1;
+                    static final List<String> order = new ArrayList<>();
                     ShellInputRoutingHandle(int id) { this.id = id; }
                     int displayId() { return id; }
+                    void retarget(int displayId) throws IOException { id = displayId; }
                     void requestKeyboard() throws IOException {}
                     void setKeyboardPlacement(boolean enabled) throws IOException {
                         if (fail || failIme) throw new IOException("policy failed");
+                        order.add("placement");
+                        if (id == refusing) throw new IOException("placement was not applied: display=" + id);
                         keyboardOnAppDisplay = enabled;
                     }
                     void close() throws IOException {
@@ -385,6 +448,6 @@ public final class DisplayInputSessionLifecycleTest {
                 void report(String code, String title, Exception error) { mError = error.getMessage(); }
                 """ + RuntimeSourceFixture.methods("DisplayInputSession",
                         "reconcile", "retryFailedSelection", "stop", "release", "isRoutingReady",
-                        "setKeyboardOnAppDisplay", "applyKeyboardPlacement", "showKeyboard");
+                        "setKeyboardOnAppDisplay", "applyKeyboardPlacement", "showKeyboard", "retarget");
     }
 }

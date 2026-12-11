@@ -98,10 +98,19 @@ abstract class HostedViewerActivity extends Activity {
         getWindow().getDecorView().requestApplyInsets();
     }
 
+    /**
+     * A whole desktop fills the phone, and any other display that no MagicDesk Desktop hosts:
+     * there the viewer is the display's only content, and an extended Linux desktop's monitor
+     * must not lose a band to the external display's caption or bars.
+     */
+    private static boolean ownsDisplay(int displayId) {
+        return displayId == Display.DEFAULT_DISPLAY || !DesktopRuntimeBridge.hasWorkspace(displayId);
+    }
+
     private boolean applyViewerInsets(WindowInsets insets) {
         Display display = getDisplay();
         boolean whole = wholeDesktopViewer() && !isInMultiWindowMode()
-                && display != null && display.getDisplayId() == Display.DEFAULT_DISPLAY;
+                && display != null && ownsDisplay(display.getDisplayId());
         WindowInsetsController bars = getWindow().getInsetsController();
         if (bars == null) return false;
         if (edgeToEdge != whole) {

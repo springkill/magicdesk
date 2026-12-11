@@ -15,6 +15,31 @@ public final class PointerEdgeCrossingHandoffTest {
                 """);
     }
 
+    @Test public void aCrossingStartsFromThePreviouslyLearnedGain() throws Exception {
+        verify("""
+                var c = new Crossing();
+                c.mLandingGain = 2.04f;
+                c.onHover(0, DisplayArrangement.Edge.RIGHT, hover(3391, 930), 930f, true);
+                check(c.mLanding != null && c.mLanding.gain() == 2.04f,
+                        "the landing guessed Android's acceleration again");
+                """);
+    }
+
+    @Test public void onlyThePhonePointerAnswersALandingMove() throws Exception {
+        verify("""
+                var c = new Crossing();
+                c.onHover(0, DisplayArrangement.Edge.RIGHT, hover(3391, 930), 930f, true);
+                c.mAwaitingReport = true;
+                c.onHover(2, DisplayArrangement.Edge.LEFT, hover(0, 540), 540f, false);
+                check(c.mAwaitingReport && !c.mLanding.reported(),
+                        "the user's mouse answered a move that had not applied yet");
+                var phone = hover(0, 330);
+                phone.device = PHONE_POINTER;
+                c.onHover(2, DisplayArrangement.Edge.LEFT, phone, 330f, false);
+                check(!c.mAwaitingReport && c.mLanding.reported(), "the phone pointer's report was ignored");
+                """);
+    }
+
     @Test public void aReleasedDragFollowsOnlyAfterTheRouteMoved() throws Exception {
         verify("""
                 var c = new Crossing();
@@ -69,10 +94,18 @@ public final class PointerEdgeCrossingHandoffTest {
                     static void d(String tag, String message) { }
                     static void i(String tag, String message) { }
                 }
+                record InputDevice(int getVendorId, int getProductId) { }
+                static class DesktopMouseDevice {
+                    static boolean isMagicDesk(int vendor, int product) { return vendor == 0x18d1 && product == 0x4ee7; }
+                }
+                static final InputDevice PHONE_POINTER = new InputDevice(0x18d1, 0x4ee7);
+                static final InputDevice BLUETOOTH_MOUSE = new InputDevice(0x46d, 0xb03a);
                 static class MotionEvent {
                     static final int ACTION_HOVER_ENTER = 9, ACTION_HOVER_MOVE = 7;
                     final float x, y;
+                    InputDevice device = BLUETOOTH_MOUSE;
                     MotionEvent(float x, float y) { this.x = x; this.y = y; }
+                    InputDevice getDevice() { return device; }
                     int getActionMasked() { return ACTION_HOVER_MOVE; }
                     int getDeviceId() { return 1; }
                     float getRawX() { return x; }
@@ -116,6 +149,7 @@ public final class PointerEdgeCrossingHandoffTest {
                     static final long CORRECTION_PACING_MS = 40, ROUTE_MOVE_TIMEOUT_MS = 2000;
                     final Handler mHandler = new Handler();
                     PointerLanding mLanding;
+                    float mLandingGain = PointerLanding.INITIAL_GAIN;
                     int mLandingDisplay = -1;
                     boolean mAwaitingReport;
                     Runnable mPendingCorrection = () -> { };
@@ -139,7 +173,7 @@ public final class PointerEdgeCrossingHandoffTest {
                     void setCatcher(int displayId, DisplayArrangement.Edge edge) { }
                     void applyLanding(PointerLanding.Move move) { landings++; }
                     void cancelLanding() { cancelled++; mLanding = null; }
-                """ + RuntimeSourceFixture.methods("PointerEdgeCrossing", "onHover")
+                """ + RuntimeSourceFixture.methods("PointerEdgeCrossing", "onHover", "fromPhonePointer")
                 + "}\npublic static void verify() throws Exception {" + body + "}\n",
                 "DisplayArrangement", "PointerLanding");
     }

@@ -63,6 +63,10 @@ public final class SystemBarInsetsTest {
                     static int softInputMode(int current, boolean keyboard) { return (current & ~0x0f) | (keyboard ? 3 : 0); }
                 }
                 static class WindowManager { static class LayoutParams { int softInputMode = 0x10; } }
+                static class DesktopRuntimeBridge {
+                    static final java.util.Set<Integer> workspaces=new java.util.HashSet<>();
+                    static boolean hasWorkspace(int displayId) { return workspaces.contains(displayId); }
+                }
                 static class Bundle {}
                 static class Looper { static Looper getMainLooper() { return new Looper(); } }
                 static class Handler { Handler(Looper looper) {} }
@@ -169,8 +173,14 @@ public final class SystemBarInsetsTest {
                     var bars=viewer.w.controller; viewer.w.decor.published=insets;
                     insets.visible=32; insets.keyboard=0; root.listener.apply(root,insets);
                     check(bars.hides==0 && bars.shown==0, "windowed host took the system bars");
-                    viewer.multi=false; viewer.display.id=1; root.listener.apply(root,insets);
-                    check(bars.hides==0, "external host took the system bars");
+                    viewer.multi=false; viewer.display.id=1; DesktopRuntimeBridge.workspaces.add(1);
+                    root.listener.apply(root,insets);
+                    check(bars.hides==0, "a whole desktop took the bars of a display that hosts a Desktop");
+                    Viewer monitor=new Viewer(); View monitorRoot=new View(); monitor.installViewerInsets(monitorRoot);
+                    monitor.multi=false; monitor.display.id=3; monitor.w.decor.published=insets;
+                    monitorRoot.listener.apply(monitorRoot,insets);
+                    check(!monitor.w.fits && monitor.w.controller.hides==1,
+                            "an extended desktop's monitor kept the external display's bars");
                     viewer.display.id=0; viewer.desktop=false; root.listener.apply(root,insets);
                     check(bars.hides==0, "individual client acquired desktop immersion");
                     viewer.desktop=true; root.listener.apply(root,insets);

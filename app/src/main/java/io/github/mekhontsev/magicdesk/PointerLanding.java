@@ -6,22 +6,27 @@ package io.github.mekhontsev.magicdesk;
  * hover positions, which close the loop against Android's pointer acceleration.
  *
  * <p>The first move pushes the cursor against the arrival edge, where it clamps exactly.
- * Each strip report then corrects the coordinate along that edge, estimating the gain from
- * the previous step. The final move steps inward so the arrival strip releases the pointer.
+ * Each strip report then corrects the coordinate along that edge, refining the gain from the
+ * previous step. The final move steps inward so the arrival strip releases the pointer. The
+ * cursor stays hidden throughout, so every step is visible as a pause: the gain one landing
+ * learns seeds the next, and an error below one percent of the edge is accepted.
  */
 final class PointerLanding {
     static final float SLAM = 100_000f;
-    static final int TOLERANCE = 8;
     static final int INSET = 6;
-    static final int MAX_STEPS = 8;
+    static final int MAX_STEPS = 4;
     // Android applies a new association asynchronously; an early push can still land on the
     // previous display, so an unanswered push is repeated before giving up.
     static final int MAX_PUSHES = 3;
-    // Large single moves are accelerated unpredictably and overshoot; correct in bounded steps.
-    static final float MAX_CORRECTION = 150f;
-    // Corrections are spaced tens of milliseconds apart, a speed Android accelerates; start
-    // from a typical gain and refine it from each observed step.
-    static final float INITIAL_GAIN = 3f;
+    // Corrections follow the previous move within a frame, a speed Android fully accelerates;
+    // bound a single move so a wrong estimate cannot throw the cursor across the display.
+    static final float MAX_CORRECTION = 1_000f;
+    // Measured on that fully accelerated path: about two pixels per relative unit.
+    static final float INITIAL_GAIN = 2f;
+    static final float MIN_GAIN = 0.5f;
+    static final float MAX_GAIN = 5f;
+    // A correction expected to move fewer pixels is dominated by the user's own motion.
+    static final float MIN_GAIN_SAMPLE = 40f;
     // System bars can cover the ends of an edge; land slightly inside so the strip keeps
     // reporting the pointer.
     static final int MAX_EDGE_MARGIN = 120;
@@ -30,25 +35,41 @@ final class PointerLanding {
 
     private final DisplayArrangement.Edge mEdge;
     private final int mTarget;
+    private final int mTolerance;
     private int mSteps;
-    private float mGain = INITIAL_GAIN;
+    private float mGain;
     private float mLastRequest;
     private Integer mLastAlong;
     private boolean mDone;
     private boolean mReported;
+    private boolean mConverged;
     private int mPushes;
 
     PointerLanding(final DisplayArrangement.Edge arrivalEdge, final int targetAlong, final int edgeLength) {
+        this(arrivalEdge, targetAlong, edgeLength, INITIAL_GAIN);
+    }
+
+    PointerLanding(final DisplayArrangement.Edge arrivalEdge, final int targetAlong, final int edgeLength,
+            final float gain) {
         mEdge = arrivalEdge;
         final int margin = Math.min(MAX_EDGE_MARGIN, edgeLength / 20);
         mTarget = Math.max(margin, Math.min(edgeLength - 1 - margin, targetAlong));
+        // One percent of an edge is not a visible misplacement, but every extra step is.
+        mTolerance = tolerance(edgeLength);
+        mGain = clampGain(gain);
     }
 
+    static int tolerance(final int edgeLength) { return Math.max(8, edgeLength / 100); }
+
     int target() { return mTarget; }
+    int tolerance() { return mTolerance; }
+    float gain() { return mGain; }
 
     DisplayArrangement.Edge edge() { return mEdge; }
     boolean done() { return mDone; }
     boolean reported() { return mReported; }
+    /** Reached the target: only then does its gain describe Android's acceleration. */
+    boolean converged() { return mConverged; }
 
     Move start() {
         mPushes++;
@@ -64,17 +85,21 @@ final class PointerLanding {
     Move onPosition(final int along) {
         if (mDone) return null;
         mReported = true;
-        if (mLastAlong != null && mLastRequest != 0) {
+        if (mLastAlong != null && Math.abs(mLastRequest) * mGain >= MIN_GAIN_SAMPLE) {
             final float observed = along - mLastAlong;
-            if (observed != 0 && Math.signum(observed) == Math.signum(mLastRequest)) {
-                mGain = Math.max(0.2f, Math.min(5f, observed / mLastRequest));
-            }
+            final float gain = observed / mLastRequest;
+            // An impossible gain measured the user's motion, not the correction.
+            if (gain >= MIN_GAIN && gain <= MAX_GAIN) mGain = gain;
         }
         final int error = mTarget - along;
-        if (Math.abs(error) <= TOLERANCE || mSteps >= MAX_STEPS) return finish();
+        if (Math.abs(error) <= mTolerance) {
+            mConverged = true;
+            return finish();
+        }
+        if (mSteps >= MAX_STEPS) return finish();
         mSteps++;
         mLastAlong = along;
-        mLastRequest = Math.max(-MAX_CORRECTION, Math.min(MAX_CORRECTION, error / mGain));
+        mLastRequest = request(error);
         return alongMove(mLastRequest);
     }
 
@@ -83,6 +108,14 @@ final class PointerLanding {
         if (mDone) return null;
         if (!mReported && mPushes < MAX_PUSHES) return start();
         return finish();
+    }
+
+    private float request(final int error) {
+        return Math.max(-MAX_CORRECTION, Math.min(MAX_CORRECTION, error / mGain));
+    }
+
+    private static float clampGain(final float gain) {
+        return Math.max(MIN_GAIN, Math.min(MAX_GAIN, gain));
     }
 
     private Move finish() {

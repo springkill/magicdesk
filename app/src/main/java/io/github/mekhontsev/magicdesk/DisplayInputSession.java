@@ -31,6 +31,9 @@ final class DisplayInputSession {
     private volatile boolean mTransitioning;
     private volatile String mError = "";
     private volatile String mKeyboardError = "";
+    // The placement failure already reported for this acquisition. Edge crossing retargets the
+    // route back and forth; a display that keeps refusing the placement is reported once.
+    private volatile String mKeyboardFailureReported = "";
     private volatile boolean mKeyboardOnAppDisplay;
     // Edge crossing places the shared cursor with the phone pointer on every target.
     private volatile boolean mPointerHelper;
@@ -61,6 +64,7 @@ final class DisplayInputSession {
         mTransitioning = true;
         mError = "";
         mKeyboardError = "";
+        mKeyboardFailureReported = "";
         mReadyDisplay = Display.INVALID_DISPLAY;
         DesktopShortcutService.setTargetDisplay(Display.INVALID_DISPLAY);
         mWorker.execute(() -> {
@@ -130,7 +134,6 @@ final class DisplayInputSession {
                 mReadyDisplay = displayId;
                 moved = true;
                 mMouse.start();
-                applyKeyboardPlacement(generation);
             } catch (IOException error) {
                 report("INPUT-ROUTING-004", "Could not move display input", error);
             } finally {
@@ -150,6 +153,10 @@ final class DisplayInputSession {
                     ready.run();
                 });
             }
+            // Android shows the moved pointer at the display's centre until the landing that
+            // ready starts; the optional keyboard placement, which can reconfigure the display,
+            // must not delay it.
+            if (moved) applyKeyboardPlacement(generation);
         });
     }
 
@@ -183,6 +190,8 @@ final class DisplayInputSession {
             return;
         }
         if (mKeyboardOnAppDisplay == enabled && completion == null) return;
+        // An explicit preference change reports its own outcome.
+        if (mKeyboardOnAppDisplay != enabled) mKeyboardFailureReported = "";
         mKeyboardOnAppDisplay = enabled;
         final long generation = mGeneration;
         // Serialize with acquisition and release without restarting pointer or
@@ -207,6 +216,8 @@ final class DisplayInputSession {
             if (mGeneration != generation) return;
             final String message = ShellAccess.usefulMessage(error);
             mKeyboardError = message;
+            if (message.equals(mKeyboardFailureReported)) return;
+            mKeyboardFailureReported = message;
             CompatibilityDiagnostics.record("INPUT-IME-001",
                     "Could not change keyboard placement", message, error);
             // IME placement is optional; keep the acquired physical routes and pointer.
@@ -271,6 +282,7 @@ final class DisplayInputSession {
     void stop(final java.util.function.Consumer<Boolean> completion) {
         mError = "";
         mKeyboardError = "";
+        mKeyboardFailureReported = "";
         mRequestedDisplay = Display.INVALID_DISPLAY;
         final long generation = ++mGeneration;
         mTransitioning = true;

@@ -162,7 +162,7 @@ public final class InputRoutingLeaseTest {
         final Fixture fixture = new Fixture();
         fixture.state.uniqueIds.put("usb", "local:phone");
         fixture.lease.reconcile("overlay:1", Set.of("usb", "magicdesk-mouse"));
-        fixture.lease.retarget("overlay:2", Set.of("usb", "magicdesk-mouse", "bluetooth"));
+        fixture.lease.retarget("overlay:2", Set.of("usb", "magicdesk-mouse", "bluetooth"), fixture.snapshot());
         assertEquals("overlay:2", fixture.state.uniqueIds.get("usb"));
         assertEquals("overlay:2", fixture.state.uniqueIds.get("magicdesk-mouse"));
         assertEquals("overlay:2", fixture.state.uniqueIds.get("bluetooth"));
@@ -176,12 +176,34 @@ public final class InputRoutingLeaseTest {
     }
 
     @Test
+    public void retargetCompletesFromTheCrossingsOwnInventory() throws Exception {
+        final Fixture fixture = new Fixture();
+        fixture.state.runtimePorts.put("bluetooth", 3);
+        fixture.lease.reconcile("overlay:1", Set.of("usb", "magicdesk-mouse"));
+        final FrameworkInputRoutingSnapshot inventory = fixture.snapshot();
+        fixture.snapshots = 0;
+        fixture.calls.clear();
+        fixture.lease.retarget("overlay:2", Set.of("usb", "magicdesk-mouse", "bluetooth"), inventory);
+        assertEquals("a crossing read the input inventory again", 0, fixture.snapshots);
+        final List<String> calls = new ArrayList<>(fixture.calls);
+        java.util.Collections.sort(calls);
+        assertEquals("a moved route was associated twice",
+                List.of("bluetooth", "bluetooth", "magicdesk-mouse", "usb"), calls);
+        assertEquals("overlay:2", fixture.state.uniqueIds.get("bluetooth"));
+        assertNull("a newly routed device kept its physical display port", fixture.state.runtimePorts.get("bluetooth"));
+        assertEquals(Integer.valueOf(3), fixture.journal.get("bluetooth").previousDisplayPort);
+        fixture.lease.release();
+        assertEquals(Map.of("bluetooth", 3), fixture.state.runtimePorts);
+        assertTrue(fixture.state.uniqueIds.isEmpty());
+    }
+
+    @Test
     public void interruptedRetargetRecoversRoutesLeftOnEitherDisplay() throws Exception {
         final Fixture fixture = new Fixture();
         fixture.state.uniqueIds.put("usb", "local:phone");
         fixture.lease.reconcile("overlay:1", Set.of("usb", "second"));
         fixture.failPort = "second";
-        assertThrows(IOException.class, () -> fixture.lease.retarget("overlay:2", Set.of("usb", "second")));
+        assertThrows(IOException.class, () -> fixture.lease.retarget("overlay:2", Set.of("usb", "second"), fixture.snapshot()));
         assertEquals("the failed port stays on its old display", "overlay:1", fixture.state.uniqueIds.get("second"));
         assertEquals("overlay:1", fixture.journal.get("second").retargetFrom);
         fixture.failPort = null;
@@ -196,7 +218,7 @@ public final class InputRoutingLeaseTest {
         fixture.lease.reconcile("overlay:1", Set.of("usb"));
         fixture.state.uniqueIds.put("usb", "local:other");
         final int calls = fixture.calls.size();
-        assertThrows(IOException.class, () -> fixture.lease.retarget("overlay:2", Set.of("usb")));
+        assertThrows(IOException.class, () -> fixture.lease.retarget("overlay:2", Set.of("usb"), fixture.snapshot()));
         assertEquals(calls, fixture.calls.size());
         assertEquals("overlay:1", fixture.journal.get("usb").target);
     }
@@ -219,11 +241,13 @@ public final class InputRoutingLeaseTest {
         final List<String> calls = new ArrayList<>();
         final InputRoutingLease lease = new InputRoutingLease(this, this);
         boolean failStorage, failAfterWrite;
+        int snapshots;
         final IOException storageFailure = new IOException("storage unavailable");
         String failPort;
 
         @Override
         public FrameworkInputRoutingSnapshot snapshot() {
+            snapshots++;
             final FrameworkInputRoutingSnapshot copy = new FrameworkInputRoutingSnapshot();
             copy.staticPorts.putAll(state.staticPorts);
             copy.runtimePorts.putAll(state.runtimePorts);

@@ -69,6 +69,19 @@ final class FrameworkInputRoutingSnapshot {
         }
     }
 
+    /** This state after acknowledged unique-id associations, without another inventory. */
+    FrameworkInputRoutingSnapshot withUniqueIds(final Map<String, String> changes) {
+        final FrameworkInputRoutingSnapshot next = new FrameworkInputRoutingSnapshot();
+        next.staticPorts.putAll(staticPorts);
+        next.runtimePorts.putAll(runtimePorts);
+        next.uniqueIds.putAll(uniqueIds);
+        next.uniqueIds.putAll(changes);
+        next.requestedPointerDisplayId = requestedPointerDisplayId;
+        next.pointerDisplayId = pointerDisplayId;
+        next.pointerControllerPresent = pointerControllerPresent;
+        return next;
+    }
+
     Map<String, String> labels() {
         final Map<String, String> result = new LinkedHashMap<>();
         runtimePorts.forEach((port, target) -> result.put(port, "display:" + target));

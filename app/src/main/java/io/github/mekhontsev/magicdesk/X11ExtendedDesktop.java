@@ -21,7 +21,7 @@ import java.util.function.Consumer;
  *
  * <p>Each display shows the session through its own full-screen whole-desktop viewer, an
  * ordinary {@link X11Activity}. This coordinator only assigns each viewer's output its
- * monitor of the X screen ({@link X11ExtendedLayout}); the viewers keep their own Surface,
+ * monitor of the X screen ({@link ExtendedDisplayLayout}); the viewers keep their own Surface,
  * input and lifetime. The first display is the primary monitor and owns the screen's
  * density and refresh rate, so moving focus between displays does not rescale the
  * desktop. With fewer than two shown displays, every viewer sizes the screen as before.
@@ -47,7 +47,7 @@ final class X11ExtendedDesktop {
     private final List<Integer> mDisplays;
     private final Map<Object, Viewer> mViewers = new LinkedHashMap<>();
     private Map<Integer, DisplayArrangement.Screen> mArranged = Map.of();
-    private Map<Integer, X11ExtendedLayout.Monitor> mMonitors = Map.of();
+    private Map<Integer, ExtendedDisplayLayout.Monitor> mMonitors = Map.of();
     private long mGeneration;
     private boolean mClosed;
 
@@ -59,7 +59,7 @@ final class X11ExtendedDesktop {
     }
 
     private static void validate(final List<Integer> displays) {
-        if (displays.size() < 2 || displays.size() > X11ExtendedLayout.MONITOR_LIMIT
+        if (displays.size() < 2 || displays.size() > ExtendedDisplayLayout.MONITOR_LIMIT
                 || displays.stream().distinct().count() != displays.size()) {
             throw new IllegalArgumentException("an extended desktop spans two to four distinct displays");
         }
@@ -272,22 +272,22 @@ final class X11ExtendedDesktop {
 
     private void apply() {
         if (mClosed) return;
-        final List<X11ExtendedLayout.Screen> screens = new ArrayList<>();
+        final List<ExtendedDisplayLayout.Screen> screens = new ArrayList<>();
         final Map<Integer, Viewer> byDisplay = new LinkedHashMap<>();
         for (final int displayId : mDisplays) {
             final DisplayArrangement.Screen arranged = mArranged.get(displayId);
             final Viewer viewer = viewerOn(displayId);
             if (arranged == null || viewer == null) continue;
             byDisplay.put(displayId, viewer);
-            screens.add(new X11ExtendedLayout.Screen(displayId, arranged.x(), arranged.y(),
+            screens.add(new ExtendedDisplayLayout.Screen(displayId, arranged.x(), arranged.y(),
                     arranged.width(), arranged.height(), viewer.width, viewer.height));
         }
         final boolean wasExtended = !mMonitors.isEmpty();
-        mMonitors = X11ExtendedLayout.place(screens);
+        mMonitors = ExtendedDisplayLayout.place(screens);
         final int primary = primaryMonitor();
         final List<Viewer> spanChanged = new ArrayList<>();
         for (final Viewer viewer : mViewers.values()) {
-            final X11ExtendedLayout.Monitor monitor = byDisplay.get(viewer.displayId) == viewer
+            final ExtendedDisplayLayout.Monitor monitor = byDisplay.get(viewer.displayId) == viewer
                     ? mMonitors.get(viewer.displayId) : null;
             final Rect bounds = monitor == null ? new Rect()
                     : new Rect(monitor.left(), monitor.top(), monitor.right(), monitor.bottom());

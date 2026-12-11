@@ -7,40 +7,49 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Monitor rectangles of one X screen spanning several displays.
+ * Monitor rectangles of one desktop spanning several displays.
  *
  * <p>Displays keep their places in the user's {@link DisplayArrangement}; each monitor takes
- * the size of its viewer's Surface, in X pixels. A viewer may be smaller than its display
- * (system bars), so a display that touched a neighbor's right or bottom edge is moved to
- * touch that neighbor's monitor again: the X screen has no gap where the displays meet.
- * Displays that do not touch each other in the arrangement (another display sits between
- * them) form one row in arranged order instead.
+ * the size its desktop shows there (an X11 viewer's Surface in X pixels, or a Wayland output
+ * in its compositor's logical pixels). A monitor may be smaller than its display (system bars,
+ * scaling), so a display that touched a neighbor's right or bottom edge is moved to touch that
+ * neighbor's monitor again: the desktop has no gap where the displays meet. Displays that do
+ * not touch each other in the arrangement (another display sits between them) form one row in
+ * arranged order instead.
  */
-final class X11ExtendedLayout {
+final class ExtendedDisplayLayout {
     /** At most this many monitors, as the X server reports. */
     static final int MONITOR_LIMIT = 4;
     /**
-     * The root's largest side: the shared renderer's buffer limit ({@code MDG_MAX_DIMENSION}).
+     * An X root's largest side: the shared renderer's buffer limit ({@code MDG_MAX_DIMENSION}).
      * A larger root disconnects the session's renderer.
      */
     static final int EXTENT_LIMIT = 8192;
 
-    /** One display: its arranged rectangle and its viewer's Surface size. */
-    record Screen(int displayId, int x, int y, int width, int height, int surfaceWidth, int surfaceHeight) { }
+    /**
+     * One display, identified by the caller ({@code id}): its arranged rectangle and the size of
+     * the monitor shown on it.
+     */
+    record Screen(int id, int x, int y, int width, int height, int surfaceWidth, int surfaceHeight) { }
 
     record Monitor(int left, int top, int right, int bottom) {
         int width() { return right - left; }
         int height() { return bottom - top; }
     }
 
-    private X11ExtendedLayout() { }
+    private ExtendedDisplayLayout() { }
 
     /**
-     * Monitors by display ID, in {@code screens} order, normalized to the root origin. Empty
-     * when fewer than two displays have a Surface or the result exceeds the server's limits:
+     * Monitors by screen ID, in {@code screens} order, normalized to the root origin. Empty
+     * when fewer than two displays have a Surface or the result exceeds the X server's limits:
      * the X screen then follows a single viewer again.
      */
     static Map<Integer, Monitor> place(final List<Screen> screens) {
+        return place(screens, EXTENT_LIMIT);
+    }
+
+    /** As {@link #place(List)}, with {@code extentLimit} as the largest monitor edge coordinate. */
+    static Map<Integer, Monitor> place(final List<Screen> screens, final int extentLimit) {
         final List<Screen> shown = new ArrayList<>();
         for (final Screen screen : screens) {
             if (screen.surfaceWidth() > 0 && screen.surfaceHeight() > 0
@@ -53,20 +62,20 @@ final class X11ExtendedLayout {
         int minX = Integer.MAX_VALUE;
         int minY = Integer.MAX_VALUE;
         for (final Screen screen : shown) {
-            minX = Math.min(minX, xs.get(screen.displayId()));
-            minY = Math.min(minY, ys.get(screen.displayId()));
+            minX = Math.min(minX, xs.get(screen.id()));
+            minY = Math.min(minY, ys.get(screen.id()));
         }
         final Map<Integer, Monitor> monitors = new LinkedHashMap<>();
         for (final Screen screen : shown) {
-            final int left = xs.get(screen.displayId()) - minX;
-            final int top = ys.get(screen.displayId()) - minY;
+            final int left = xs.get(screen.id()) - minX;
+            final int top = ys.get(screen.id()) - minY;
             final Monitor monitor = new Monitor(left, top, left + screen.surfaceWidth(), top + screen.surfaceHeight());
-            if (monitor.right() > EXTENT_LIMIT || monitor.bottom() > EXTENT_LIMIT) return Map.of();
+            if (monitor.right() > extentLimit || monitor.bottom() > extentLimit) return Map.of();
             for (final Monitor other : monitors.values()) {
                 if (monitor.left() < other.right() && other.left() < monitor.right()
                         && monitor.top() < other.bottom() && other.top() < monitor.bottom()) return Map.of();
             }
-            monitors.put(screen.displayId(), monitor);
+            monitors.put(screen.id(), monitor);
         }
         return monitors;
     }
@@ -88,12 +97,12 @@ final class X11ExtendedLayout {
                 if (before == screen) break;
                 final int end = horizontal ? before.x() + before.width() : before.y() + before.height();
                 if (end != start || !overlapsAcross(screen, before, horizontal)) continue;
-                final int next = origins.get(before.displayId())
+                final int next = origins.get(before.id())
                         + (horizontal ? before.surfaceWidth() : before.surfaceHeight());
                 origin = touched ? Math.max(origin, next) : next;
                 touched = true;
             }
-            origins.put(screen.displayId(), origin);
+            origins.put(screen.id(), origin);
         }
         return origins;
     }
@@ -124,7 +133,7 @@ final class X11ExtendedLayout {
         final Map<Integer, Integer> origins = new LinkedHashMap<>();
         int next = 0;
         for (final Screen screen : ordered) {
-            origins.put(screen.displayId(), next);
+            origins.put(screen.id(), next);
             next += screen.surfaceWidth();
         }
         return origins;
@@ -132,7 +141,7 @@ final class X11ExtendedLayout {
 
     private static Map<Integer, Integer> top(final List<Screen> screens) {
         final Map<Integer, Integer> origins = new LinkedHashMap<>();
-        for (final Screen screen : screens) origins.put(screen.displayId(), 0);
+        for (final Screen screen : screens) origins.put(screen.id(), 0);
         return origins;
     }
 

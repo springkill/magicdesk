@@ -383,7 +383,8 @@ reuses the Control Center's observations and starts no service of its own.
 `gapDp` (0-24). Use `apps` for the combined catalog or list individual sources:
 `android`, `magicdesk`, `termux`, `linux`, and `shortcuts`. Workbench uses the
 individual sources. Add `recent`, `running`, and `tools` as needed; sections
-cannot repeat. Hiding a source does not remove it from search. Both launcher
+cannot repeat. Desktop Start opens on the first section; the applications
+launcher opens on the combined catalog or its first source. Hiding a source does not remove it from search. Both launcher
 hosts also search Android settings pages available on the device. Grid and list use
 recycled visible entries. Columns adapt to width and icon bounds; page capacity
 uses the measured viewport and cell height, including themed text. There is no

@@ -113,8 +113,7 @@ final class StartMenuContent {
         mHost = host;
         mScope = scope;
         mAppearance = AppearanceStore.current(activity).composition().start();
-        mMode = scope == StartMenuScope.APPLICATIONS ? MENU_APPS : MENU_RECENT;
-        if (mAppearance.sections().stream().noneMatch(section -> sectionMode(section) == mMode)) mMode = firstAppsMode();
+        mMode = initialMode(scope, mAppearance.sections());
         mActivity = activity;
         mCatalog = ApplicationCatalog.get(activity);
         mUi = ui;
@@ -510,8 +509,21 @@ final class StartMenuContent {
         return switch (section) { case RECENT -> MENU_RECENT; case APPS -> MENU_APPS; case RUNNING -> MENU_RUNNING; case TOOLS -> MENU_TOOLS; default -> SOURCE_MODE + section.ordinal(); };
     }
 
+    /**
+     * Desktop Start opens on the theme's first section, so the configured order is also the
+     * default; the applications scope opens on applications.
+     */
+    static int initialMode(final StartMenuScope scope, final List<ShellComposition.Section> sections) {
+        if (scope == StartMenuScope.DESKTOP && !sections.isEmpty()) return sectionMode(sections.get(0));
+        return sections.stream().anyMatch(section -> sectionMode(section) == MENU_APPS) ? MENU_APPS : firstAppsMode(sections);
+    }
+
     private int firstAppsMode() {
-        return mAppearance.sections().stream().filter(s -> s == ShellComposition.Section.APPS || s.source())
+        return firstAppsMode(mAppearance.sections());
+    }
+
+    private static int firstAppsMode(final List<ShellComposition.Section> sections) {
+        return sections.stream().filter(s -> s == ShellComposition.Section.APPS || s.source())
                 .mapToInt(StartMenuContent::sectionMode).findFirst().orElse(MENU_APPS);
     }
 

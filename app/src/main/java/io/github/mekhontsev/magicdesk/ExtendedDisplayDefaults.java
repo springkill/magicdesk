@@ -1,5 +1,7 @@
 package io.github.mekhontsev.magicdesk;
 
+import android.util.Log;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -21,9 +23,42 @@ import java.util.Set;
  * displays keeps the default. The built-in display is never changed.
  */
 final class ExtendedDisplayDefaults {
+    private static final String TAG = "MagicDeskExtendedDisplays";
+
     interface Api {
         void prepare(int displayId) throws IOException;
         void release(int displayId) throws IOException;
+    }
+
+    /** Task command queue. The one owner of secondary display defaults for every extended desktop. */
+    private static final ExtendedDisplayDefaults SHARED = new ExtendedDisplayDefaults(new Api() {
+        @Override
+        public void prepare(final int displayId) throws IOException {
+            SecondaryDisplayWindowing.prepareFullscreen(displayId);
+        }
+
+        @Override
+        public void release(final int displayId) throws IOException {
+            SecondaryDisplayWindowing.release(displayId);
+        }
+    });
+
+    /** Task command queue. Without shell access a viewer keeps the display's own default. */
+    static void claimShared(final Object owner, final Collection<Integer> displays) {
+        try {
+            SHARED.claim(owner, displays);
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "a secondary display keeps its default windowing mode", error);
+        }
+    }
+
+    /** Task command queue. */
+    static void dropShared(final Object owner) {
+        try {
+            SHARED.drop(owner);
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "could not restore a secondary display's default windowing mode", error);
+        }
     }
 
     private final Api mApi;

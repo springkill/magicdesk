@@ -34,20 +34,6 @@ final class X11ExtendedDesktop {
         thread.setDaemon(true);
         return thread;
     });
-    /** Task command queue. Secondary displays keep a fullscreen default while a desktop spans them. */
-    private static final ExtendedDisplayDefaults DEFAULTS = new ExtendedDisplayDefaults(
-            new ExtendedDisplayDefaults.Api() {
-                @Override
-                public void prepare(final int displayId) throws IOException {
-                    SecondaryDisplayWindowing.prepareFullscreen(displayId);
-                }
-
-                @Override
-                public void release(final int displayId) throws IOException {
-                    SecondaryDisplayWindowing.release(displayId);
-                }
-            });
-
     /** One viewer's output and Surface size; the owner is notified when density ownership changes. */
     private static final class Viewer {
         int displayId;
@@ -69,7 +55,7 @@ final class X11ExtendedDesktop {
     X11ExtendedDesktop(final List<Integer> displays) {
         validate(displays);
         mDisplays = List.copyOf(displays);
-        TaskCommandQueue.execute(() -> claimDefaults(this, mDisplays));
+        TaskCommandQueue.execute(() -> ExtendedDisplayDefaults.claimShared(this, mDisplays));
     }
 
     private static void validate(final List<Integer> displays) {
@@ -109,9 +95,9 @@ final class X11ExtendedDesktop {
         }
         // The launch holds the defaults until the extended desktop it creates claims them itself.
         final Object launch = new Object();
-        claimDefaults(launch, displays);
+        ExtendedDisplayDefaults.claimShared(launch, displays);
         final Consumer<Throwable> complete = error -> {
-            TaskCommandQueue.execute(() -> dropDefaults(launch));
+            TaskCommandQueue.execute(() -> ExtendedDisplayDefaults.dropShared(launch));
             done.accept(error);
         };
         if (running(key) != null) {
@@ -250,7 +236,7 @@ final class X11ExtendedDesktop {
     void close() {
         if (mClosed) return;
         mClosed = true;
-        TaskCommandQueue.execute(() -> dropDefaults(this));
+        TaskCommandQueue.execute(() -> ExtendedDisplayDefaults.dropShared(this));
         mGeneration++;
         for (final Viewer viewer : mViewers.values()) clear(viewer);
         final List<Viewer> viewers = new ArrayList<>(mViewers.values());
@@ -338,23 +324,6 @@ final class X11ExtendedDesktop {
             if (viewer.displayId == displayId && viewer.width > 0 && viewer.height > 0) found = viewer;
         }
         return found;
-    }
-
-    /** Task command queue. Without shell access a viewer keeps the display's own default. */
-    private static void claimDefaults(final Object owner, final List<Integer> displays) {
-        try {
-            DEFAULTS.claim(owner, displays);
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "a secondary display keeps its default windowing mode", error);
-        }
-    }
-
-    private static void dropDefaults(final Object owner) {
-        try {
-            DEFAULTS.drop(owner);
-        } catch (IOException | RuntimeException error) {
-            Log.w(TAG, "could not restore a secondary display's default windowing mode", error);
-        }
     }
 
     private static void clear(final Viewer viewer) {

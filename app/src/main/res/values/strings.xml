@@ -1020,6 +1020,8 @@
     <string name="shroot_venus">System Vulkan (Venus) for Shroot (X11)</string>
     <string name="graphics_renderer_automatic">Automatic</string>
     <string name="graphics_renderer_software">Software</string>
+    <string name="graphics_renderer_system_driver">System GPU driver</string>
+    <string name="graphics_renderer_bundled_turnip">Built-in Turnip (Adreno)</string>
     <string name="settings_console_font_size">Default font size</string>
     <string name="console_copy_failed">Clipboard unavailable</string>
     <string name="console_path_unavailable">Path unavailable: %1$s</string>

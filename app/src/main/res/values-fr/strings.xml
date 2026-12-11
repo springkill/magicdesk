@@ -1022,6 +1022,8 @@
     <string name="shroot_venus">Vulkan du système (Venus) pour Shroot (X11)</string>
     <string name="graphics_renderer_automatic">Automatique</string>
     <string name="graphics_renderer_software">Logiciel</string>
+    <string name="graphics_renderer_system_driver">Pilote GPU du système</string>
+    <string name="graphics_renderer_bundled_turnip">Turnip intégré (Adreno)</string>
     <string name="settings_console_font_size">Taille de police par défaut</string>
     <string name="console_copy_failed">Presse-papiers indisponible</string>
     <string name="console_path_unavailable">Chemin indisponible : %1$s</string>

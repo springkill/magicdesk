@@ -43,6 +43,7 @@ mdw_protocol(relative-pointer-unstable-v1 ${PROTOCOL_DIR}/unstable/relative-poin
 mdw_protocol(single-pixel-buffer-v1 ${PROTOCOL_DIR}/staging/single-pixel-buffer/single-pixel-buffer-v1.xml)
 mdw_protocol(presentation-time ${PROTOCOL_DIR}/stable/presentation-time/presentation-time.xml)
 mdw_protocol(viewporter ${PROTOCOL_DIR}/stable/viewporter/viewporter.xml)
+mdw_protocol(magicdesk-desktop-outputs-v1 ${CMAKE_CURRENT_SOURCE_DIR}/../../../protocol/magicdesk-desktop-outputs-v1.xml)
 set(MDW_WLR_PROTOCOL_DIR "" CACHE PATH "Protocol XML directory from pinned wlroots source")
 set(LAYER_XML "${MDW_WLR_PROTOCOL_DIR}/wlr-layer-shell-unstable-v1.xml")
 if(NOT EXISTS "${LAYER_XML}")
@@ -50,7 +51,9 @@ if(NOT EXISTS "${LAYER_XML}")
 endif()
 mdw_protocol(wlr-layer-shell-unstable-v1 ${LAYER_XML})
 mdw_protocol(wlr-foreign-toplevel-management-unstable-v1 ${MDW_WLR_PROTOCOL_DIR}/wlr-foreign-toplevel-management-unstable-v1.xml)
-add_library(magicdesk_wayland STATIC wayland_server.c wayland_clock.c wayland_renderer.c wayland_dmabuf.c wayland_input.c wayland_cursor.c wayland_pointer.c wayland_content.c content_stream.c wayland_shell.c wayland_scene.c wayland_geometry.c wayland_popup.c wayland_toplevels.c
+add_library(magicdesk_wayland STATIC wayland_server.c wayland_clock.c wayland_renderer.c wayland_dmabuf.c wayland_input.c wayland_cursor.c wayland_pointer.c wayland_content.c content_stream.c wayland_shell.c wayland_scene.c wayland_geometry.c wayland_popup.c wayland_toplevels.c wayland_desktop_outputs.c
+	${CMAKE_CURRENT_BINARY_DIR}/magicdesk-desktop-outputs-v1-protocol.h
+	${CMAKE_CURRENT_BINARY_DIR}/magicdesk-desktop-outputs-v1-protocol.c
 	${CMAKE_CURRENT_BINARY_DIR}/linux-dmabuf-v1-protocol.h
 	${CMAKE_CURRENT_BINARY_DIR}/xdg-shell-protocol.h
 	${CMAKE_CURRENT_BINARY_DIR}/text-input-unstable-v3-protocol.h

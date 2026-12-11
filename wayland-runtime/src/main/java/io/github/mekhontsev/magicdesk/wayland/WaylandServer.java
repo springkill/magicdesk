@@ -315,6 +315,11 @@ public final class WaylandServer extends IWaylandServer.Stub {
         output(id, pointer -> nativeKey(pointer, androidKey, scanCode, down));
     }
     @Override public void closeWindow(long window, boolean force) { command(() -> nativeCloseWindow(handle, window, force)); }
+    @Override public void desktopOutputs(int[] ids, int[] xs, int[] ys, int[] priorities) {
+        command(() -> {
+            if (!nativeDesktopOutputs(handle, ids, xs, ys, priorities)) failed(0, "Invalid Wayland desktop outputs");
+        });
+    }
     @Override public void text(long id, long editor, byte[] utf8, boolean composing, int cursor) {
         if (utf8 == null || utf8.length > WaylandText.MAX_BYTES || cursor < 0 || cursor > utf8.length)
             throw new IllegalArgumentException("Invalid Wayland text edit");
@@ -533,7 +538,7 @@ public final class WaylandServer extends IWaylandServer.Stub {
     private void onWindow(long id, long parent, byte[] title, byte[] appId, boolean mapped,
             int width, int height, int minWidth, int minHeight, int maxWidth, int maxHeight,
             long requestSerial, boolean fullscreen, long maximizeSerial, boolean maximized,
-            long minimizeSerial, boolean minimizeRequested, boolean removed) {
+            long minimizeSerial, boolean minimizeRequested, int desktopOutput, boolean removed) {
         if (removed) applicationViews.remove(id);
         else applicationViews.add(id);
         if (removed) releaseSurfaceOutputs(id);
@@ -541,7 +546,7 @@ public final class WaylandServer extends IWaylandServer.Stub {
             owner.window(id, parent, new String(title, StandardCharsets.UTF_8),
                     new String(appId, StandardCharsets.UTF_8), mapped, width, height,
                     minWidth, minHeight, maxWidth, maxHeight, requestSerial, fullscreen, maximizeSerial, maximized,
-                    minimizeSerial, minimizeRequested, removed);
+                    minimizeSerial, minimizeRequested, desktopOutput, removed);
         } catch (RemoteException error) { requestStop(); }
     }
 
@@ -771,6 +776,7 @@ public final class WaylandServer extends IWaylandServer.Stub {
     private static native void nativeText(long output, long editor, byte[] utf8, boolean composing, int cursor);
     private static native void nativeEditText(long output, long editor, long revision, int before, int after, byte[] text, boolean composing, int cursor);
     private static native void nativeCloseWindow(long server, long window, boolean force);
+    private static native boolean nativeDesktopOutputs(long server, int[] ids, int[] xs, int[] ys, int[] priorities);
     private static native void nativeConfirmFullscreen(long server, long window, long serial, boolean fullscreen);
     private static native void nativeConfirmMaximized(long server, long window, long serial, boolean maximized);
     private static native void nativeConfirmMinimize(long server, long window, long serial);

@@ -14,6 +14,7 @@ public class GraphicalLaunchConfigurationTest {
                 static int load(Context c, String key) { return 100; }
             }
             static class HostedWindowPresentation { HostedWindowPresentation(Context c, Session s) { } }
+            static class WaylandExtendedDesktop { final Session session; WaylandExtendedDesktop(Session s) { session=s; } }
             static class LinuxAddressRequests { LinuxAddressRequests(Context c, String name) { } }
             static class LinuxNotifications {
                 interface Replies { }
@@ -29,8 +30,9 @@ public class GraphicalLaunchConfigurationTest {
             }
             static class Session {
                 Context context; String name, presentationKey; WaylandExecution execution;
-                RecentApplicationStore.Entry recipe; boolean desktop, application; int scalePercent, outputs;
+                RecentApplicationStore.Entry recipe; boolean desktop, application; int scalePercent;
                 HostedWindowPresentation presentation;
+                WaylandExtendedDesktop extension;
                 LinuxAddressRequests addresses; LinuxNotifications notifications; LinuxTray tray;
                 LinuxNotifications.Replies notificationReplies = new LinuxNotifications.Replies() { };
                 LinuxTray.Replies trayReplies = new LinuxTray.Replies() { };
@@ -39,16 +41,19 @@ public class GraphicalLaunchConfigurationTest {
             }
             public static void verify() {
                 var c = new Context(); var execution = new WaylandExecution();
-                check(new Session(c,"external",execution,null,false,true,1).application,
+                check(new Session(c,"external",execution,null,false,true).application,
                         "external application acquired a retained server lifetime");
-                check(!new Session(c,"desktop",execution,null,true,true,2).application,
+                var desktop = new Session(c,"desktop",execution,null,true,true);
+                check(!desktop.application,
                         "whole desktop acquired an individual application lifetime");
-                check(new Session(c,"spanning",execution,null,true,true,2).outputs == 2,
-                        "a whole desktop lost its requested output count");
-                check(!new Session(c,"server",execution,null,false,false,1).application,
+                check(desktop.extension != null && desktop.extension.session == desktop,
+                        "a whole desktop cannot place its outputs");
+                check(new Session(c,"external",execution,null,false,true).extension == null,
+                        "an application session acquired desktop outputs");
+                check(!new Session(c,"server",execution,null,false,false).application,
                         "retained server acquired an individual application lifetime");
                 var recipe = new RecentApplicationStore.Entry("/launcher.desktop");
-                check(new Session(c,"shortcut",execution,recipe,false,true,1).application,
+                check(new Session(c,"shortcut",execution,recipe,false,true).application,
                         "shortcut lost application lifetime");
             }
             """);

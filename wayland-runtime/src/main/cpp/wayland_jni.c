@@ -151,7 +151,7 @@ static void window_event(void *context, uint64_t id, const MdwWindow *window) {
             (jboolean)(window && window->fullscreen),
             (jlong)(window ? window->maximize_serial : 0), (jboolean)(window && window->maximized),
             (jlong)(window ? window->minimize_serial : 0), (jboolean)(window && window->minimize_requested),
-            (jboolean)(window == NULL));
+            (jint)(window ? window->desktop_output : 0), (jboolean)(window == NULL));
         (*env)->DeleteLocalRef(env, app_id);
     }
     (*env)->DeleteLocalRef(env, title);
@@ -344,7 +344,7 @@ JNIEXPORT jlong JNICALL JNI(nativeStart)(JNIEnv *env, jobject owner, jint width,
     bridge->owner = (*env)->NewGlobalRef(env, owner);
     if (!bridge->owner) { free(bridge); return 0; }
     const HostedJniMethod methods[] = {
-        {"onWindow", "(JJ[B[BZIIIIIIJZJZJZZ)V", &bridge->window},
+        {"onWindow", "(JJ[B[BZIIIIIIJZJZJZIZ)V", &bridge->window},
         {"onWindowGesture", "(JI)V", &bridge->window_gesture},
         {"onShell", "(J[BZZIIIJJIIIIIZ)V", &bridge->shell},
         {"onGeometry", "(JJZIIIIZ[IZ)V", &bridge->geometry},
@@ -381,6 +381,28 @@ JNIEXPORT jlong JNICALL JNI(nativeStart)(JNIEnv *env, jobject owner, jint width,
         .content_offer = content_offer, .content_request = content_request, .content_reply = content_reply, .drag_event = drag_event};
     mdw_server_set_events(bridge->server, &events);
     return (jlong)(intptr_t)bridge;
+}
+
+JNIEXPORT jboolean JNICALL JNI(nativeDesktopOutputs)(JNIEnv *env, jclass type, jlong handle,
+        jintArray ids, jintArray xs, jintArray ys, jintArray priorities) {
+    (void)type;
+    struct Bridge *bridge = (struct Bridge *)(intptr_t)handle;
+    if (!bridge || !ids || !xs || !ys || !priorities) return JNI_FALSE;
+    jsize count = (*env)->GetArrayLength(env, ids);
+    if (count < 1 || count > 16 || (*env)->GetArrayLength(env, xs) != count
+            || (*env)->GetArrayLength(env, ys) != count || (*env)->GetArrayLength(env, priorities) != count) return JNI_FALSE;
+    jint id[16], x[16], y[16], priority[16];
+    (*env)->GetIntArrayRegion(env, ids, 0, count, id);
+    (*env)->GetIntArrayRegion(env, xs, 0, count, x);
+    (*env)->GetIntArrayRegion(env, ys, 0, count, y);
+    (*env)->GetIntArrayRegion(env, priorities, 0, count, priority);
+    if ((*env)->ExceptionCheck(env)) return JNI_FALSE;
+    MdwDesktopOutput outputs[16];
+    for (jsize i = 0; i < count; ++i) {
+        if (id[i] <= 0 || priority[i] < 0) return JNI_FALSE;
+        outputs[i] = (MdwDesktopOutput){.id = (uint32_t)id[i], .x = x[i], .y = y[i], .priority = (uint32_t)priority[i]};
+    }
+    return mdw_server_desktop_outputs(bridge->server, outputs, (size_t)count) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL JNI(nativeSetRefresh)(JNIEnv *env, jclass type, jlong handle, jint refresh_mhz) {

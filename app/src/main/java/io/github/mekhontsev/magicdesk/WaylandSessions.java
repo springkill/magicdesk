@@ -53,23 +53,21 @@ final class WaylandSessions {
         if (name == null || name.isBlank() || name.length() > 128)
             throw new IllegalArgumentException("Session name must contain 1 to 128 characters");
         String cwd = DesktopExecWorkingDirectory.normalize(directory);
-        if (graphics.outputs() > 1) {
-            if (command == null || command.isBlank()) throw new IllegalArgumentException("A Linux desktop command is required");
-            // The guest's desktop session asks its nested compositor for one host window per output.
-            command = "export " + GuestGraphicalConnection.DESKTOP_OUTPUTS + "=" + graphics.outputs() + "\n" + command;
-        }
-        final String startup = command;
         Session session = new Session(context.getApplicationContext(), name.trim(), new WaylandExecution(context, backend, graphics.keyboardDirectory(),
-                graphics.fileEnvironment(), graphics.desktop(), graphics.connectionMode()), recipe, graphics.desktop(), application,
-                graphics.outputs());
+                graphics.fileEnvironment(), graphics.desktop(), graphics.connectionMode()), recipe, graphics.desktop(), application);
         synchronized (SESSIONS) {
             SESSIONS.put(session.id(), session);
-            if (!MAIN.post(() -> session.start(startup, cwd))) {
+            if (!MAIN.post(() -> session.start(command, cwd))) {
                 SESSIONS.remove(session.id(), session);
                 throw new IllegalStateException("Wayland startup queue is unavailable");
             }
         }
         return session;
+    }
+
+    /** Main thread. The user saved a new display arrangement. */
+    static void arrangementChanged() {
+        for (Session session : list()) if (session.extension != null) session.extension.arrangementChanged();
     }
 
     static Session find(String id) { synchronized (SESSIONS) { return SESSIONS.get(id); } }
@@ -135,8 +133,8 @@ final class WaylandSessions {
         private RecentLaunchScope recentScope;
         private final boolean application;
         final boolean desktop;
-        /** Host windows the whole desktop was asked for; its compositor creates them in output order. */
-        final int outputs;
+        /** A whole desktop's outputs, one per display that shows it; null for other sessions. */
+        final WaylandExtendedDesktop extension;
         private final HostedApplicationLifetime applicationLifetime = new HostedApplicationLifetime();
         private final Runnable applicationTimeout = () -> fail(new IOException("Wayland application did not open a window"));
         private final BroadcastReceiver admission = new BroadcastReceiver() {
@@ -199,6 +197,8 @@ final class WaylandSessions {
             MAIN.removeCallbacks(timeout);
             // EVENT_WAIT: first client map after an application launch; expiry fails the launch.
             if (application) MAIN.postDelayed(applicationTimeout, 60_000);
+            // The compositor finds its outputs when it binds, so they precede the desktop command.
+            if (extension != null) extension.publish();
             if (startupCommand != null && !startupCommand.isBlank()) launchCommand(startupCommand, startupDirectory, true);
             changed();
         }
@@ -246,11 +246,10 @@ final class WaylandSessions {
             });
         }
 
-        Session(Context context, String name, WaylandExecution execution, RecentApplicationStore.Entry recipe, boolean desktop, boolean application,
-                int outputs) {
+        Session(Context context, String name, WaylandExecution execution, RecentApplicationStore.Entry recipe, boolean desktop, boolean application) {
             this.context = context; this.name = name; this.execution = execution;
             this.recipe = recipe; this.desktop = desktop; this.application = application && !desktop;
-            this.outputs = outputs;
+            extension = desktop ? new WaylandExtendedDesktop(this) : null;
             presentationKey = GraphicalPresentationPreferences.key(execution.commands.scope,
                     recipe == null ? "" : recipe.sourcePath());
             scalePercent = GraphicalPresentationPreferences.load(context, presentationKey);
@@ -304,6 +303,11 @@ final class WaylandSessions {
             return GraphicalConnection.acquire(resources,uid,factory,current::acceptClient,description,ended);
         }
         List<WaylandSession.Window> windows() { var current = renderer; return current == null ? List.of() : current.windows(); }
+        /** Announces a whole desktop's outputs to its compositor; nothing before the server attaches. */
+        void desktopOutputs(List<WaylandSession.DesktopOutput> outputs) {
+            var current = renderer;
+            if (current != null && !stopped()) current.desktopOutputs(outputs);
+        }
         java.util.concurrent.CompletableFuture<io.github.mekhontsev.magicdesk.wayland.WaylandWindowInspection> inspectWindow(long window, int limit) {
             if (!ready()) throw new IllegalStateException("Wayland session is not ready");
             return renderer.inspectWindow(window, limit);
@@ -376,17 +380,15 @@ final class WaylandSessions {
                     .map(Map.Entry::getKey).findFirst().orElse(-1);
         }
         /**
-         * The mapped toplevel of output {@code index} of a whole desktop with several outputs, or 0
-         * until it maps. A nested compositor creates its output windows in order, and window IDs
-         * follow creation, so the index-th toplevel by ID is that output.
+         * The toplevel of {@code windows}, one catalog read, that a new viewer on {@code displayId}
+         * shows: the desktop output placed there, or the first mapped toplevel when the compositor
+         * places no outputs; 0 while it has not mapped.
          */
-        long outputWindow(int index) {
-            if (!desktop || index < 0 || index >= outputs) return 0;
-            var toplevels = windows().stream().filter(item -> item.parent() == 0)
-                    .sorted(java.util.Comparator.comparingLong(WaylandSession.Window::id)).toList();
-            if (index >= toplevels.size()) return 0;
-            var window = toplevels.get(index);
-            return window.mapped() ? window.id() : 0;
+        long launchWindow(List<WaylandSession.Window> windows, int displayId) {
+            long placed = extension == null ? -1 : extension.windowFor(windows, displayId);
+            if (placed >= 0) return placed;
+            return windows.stream().filter(WaylandSession.Window::mapped)
+                    .mapToLong(WaylandSession.Window::id).findFirst().orElse(0);
         }
         RecentApplicationStore.Entry recipe() { return recipe; }
         RecentApplicationStore.Entry windowRecipe(long window) {
@@ -546,10 +548,9 @@ final class WaylandSessions {
             presentation.retain(windows().stream().map(WaylandSession.Window::id).collect(java.util.stream.Collectors.toSet()));
             windowControlOwners.retain(windows().stream().map(WaylandSession.Window::id).toList());
             for (var listener : listeners) listener.changed();
-            // The outputs of a desktop across several displays each open on their own display
-            // (WaylandExtendedDesktop), not beside the first one.
-            if (ready() && !(desktop && outputs > 1))
-                for (var window : windows()) if (window.mapped()) presentation.present(window.id());
+            // Desktop outputs open on their own displays (WaylandExtendedDesktop), not beside a viewer.
+            if (ready()) for (var window : windows())
+                if (window.mapped() && window.desktopOutput() == 0) presentation.present(window.id());
             GraphicalSessions.changed(id(), "changed");
         }
         @Override public void frame(long output, int width, int height) {
@@ -587,6 +588,7 @@ final class WaylandSessions {
             MAIN.removeCallbacks(timeout);
             MAIN.removeCallbacks(applicationTimeout);
             ResourceCleanup.run(notifications::close, tray::close, presentation::close, offscreen::close,
+                    () -> { if (extension != null) extension.close(); },
                     this::unregister, () -> {
                 var connection = renderer;
                 renderer = null;

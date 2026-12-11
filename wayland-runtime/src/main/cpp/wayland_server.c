@@ -40,6 +40,7 @@ struct MdwToplevel {
     uint64_t maximize_serial;
     uint64_t minimize_serial;
     bool minimize_requested;
+    uint32_t desktop_output;
     char *published_title, *published_app_id;
 };
 
@@ -116,6 +117,7 @@ static void publish(struct MdwToplevel *window) {
         .fullscreen = window->xdg->requested.fullscreen,
         .maximize_serial = window->maximize_serial, .maximized = window->xdg->requested.maximized,
         .minimize_serial = window->minimize_serial, .minimize_requested = window->minimize_requested,
+        .desktop_output = window->desktop_output,
     };
     MdwWindow *previous = &window->published;
     if (previous->id && previous->parent == info.parent && previous->mapped == info.mapped &&
@@ -125,6 +127,7 @@ static void publish(struct MdwToplevel *window) {
             previous->request_serial == info.request_serial && previous->fullscreen == info.fullscreen &&
             previous->maximize_serial == info.maximize_serial && previous->maximized == info.maximized &&
             previous->minimize_serial == info.minimize_serial && previous->minimize_requested == info.minimize_requested &&
+            previous->desktop_output == info.desktop_output &&
             !strcmp(previous->title, info.title) && !strcmp(previous->app_id, info.app_id)) return;
     bool title_changed = !window->published_title || strcmp(window->published_title, info.title);
     bool app_changed = !window->published_app_id || strcmp(window->published_app_id, info.app_id);
@@ -144,6 +147,17 @@ static void publish(struct MdwToplevel *window) {
     window->published.title = window->published_title;
     window->published.app_id = window->published_app_id;
     server->events.window(server->events.context, window->view.id, &info);
+}
+
+bool mdw_toplevel_assign_output(MdwServer *server, struct wlr_surface *surface, uint32_t output) {
+    struct MdwToplevel *window;
+    wl_list_for_each(window, &server->windows, link) {
+        if (window->xdg->base->surface != surface) continue;
+        window->desktop_output = output;
+        publish(window);
+        return true;
+    }
+    return false;
 }
 
 static void output_sample(struct wlr_scene_buffer *buffer, int x, int y, void *data) {
@@ -1283,6 +1297,7 @@ void mdw_server_destroy(MdwServer *server) {
     MdwOutput *output, *next;
     wl_list_for_each_safe(output, next, &server->outputs, link) mdw_output_destroy(output);
     if (server->display) wl_display_destroy_clients(server->display);
+    mdw_desktop_outputs_finish(server);
     mdw_cursor_finish(server);
     mdw_pointer_finish(server);
     mdw_input_finish(server);

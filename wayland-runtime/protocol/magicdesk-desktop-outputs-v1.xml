@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="magicdesk_desktop_outputs_v1">
+  <copyright>
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <interface name="magicdesk_desktop_outputs_v1" version="1">
+    <description summary="host monitors of one nested whole desktop">
+      A host advertises this global to a nested compositor that shows a whole
+      desktop. The host chooses the desktop's outputs: the nested compositor
+      opens one toplevel for each announced output, closes it when the output
+      is removed, and keeps each output at the announced position of its own
+      logical coordinate space. Outputs can be added, moved and removed at any
+      time; a batch of changes ends with done. The first done follows the bind.
+
+      Each output toplevel is sized by ordinary xdg configure events, and its
+      scale by the host's preferred scale, so positions are in the logical
+      pixels those sizes describe.
+    </description>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="assign">
+      <description summary="identify the toplevel that shows an output">
+        Associates the toplevel role of surface with output. The host places
+        that toplevel on the output's monitor. An unknown or removed output
+        leaves the toplevel unplaced.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="output" type="uint"/>
+    </request>
+
+    <event name="output">
+      <description summary="an output was added or changed">
+        Adds output, or moves an existing one, to x and y in the nested
+        compositor's logical space. Priority 0 is the primary output; outputs
+        of a batch have distinct priorities.
+      </description>
+      <arg name="output" type="uint" summary="nonzero host identifier"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="priority" type="uint"/>
+    </event>
+
+    <event name="removed">
+      <arg name="output" type="uint"/>
+    </event>
+
+    <event name="done">
+      <description summary="the announced outputs are complete">
+        The outputs announced so far, less the removed ones, are the complete
+        set. A batch never removes every output.
+      </description>
+    </event>
+  </interface>
+</protocol>

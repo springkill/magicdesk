@@ -29,7 +29,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class WaylandSession implements AutoCloseable {
     public record Window(long id, long parent, String title, String appId, boolean mapped, int width, int height,
             HostedWindowConstraints constraints, long requestSerial, boolean fullscreen,
-            long maximizeSerial, boolean maximized, io.github.mekhontsev.magicdesk.hosted.HostedWindowInteraction interaction) { }
+            long maximizeSerial, boolean maximized, io.github.mekhontsev.magicdesk.hosted.HostedWindowInteraction interaction,
+            int desktopOutput) { }
+    /** One output of a nested whole desktop: nonzero id, logical position, and priority (0 is primary). */
+    public record DesktopOutput(int id, int x, int y, int priority) { }
     public record Toplevel(long id, String title, String appId, boolean active, boolean maximized, boolean fullscreen, boolean minimized) { }
     public enum ToplevelAction { ACTIVATE, MAXIMIZE, FULLSCREEN, UNMAXIMIZE, UNFULLSCREEN, CLOSE, MINIMIZE, UNMINIMIZE }
     public interface Listener {
@@ -220,7 +223,7 @@ public final class WaylandSession implements AutoCloseable {
         @Override public void window(long id, long parent, String title, String appId, boolean mapped,
                 int width, int height, int minWidth, int minHeight, int maxWidth, int maxHeight,
                 long requestSerial, boolean fullscreen, long maximizeSerial, boolean maximized,
-                long minimizeSerial, boolean minimizeRequested, boolean removed) {
+                long minimizeSerial, boolean minimizeRequested, int desktopOutput, boolean removed) {
             checkCaller();
             handler.post(() -> {
                 if (closed.get()) return;
@@ -234,7 +237,8 @@ public final class WaylandSession implements AutoCloseable {
                         new HostedWindowConstraints(minWidth, minHeight, maxWidth, maxHeight), requestSerial, fullscreen,
                         maximizeSerial, maximized, new io.github.mekhontsev.magicdesk.hosted.HostedWindowInteraction(minimizeSerial,
                                 minimizeRequested ? io.github.mekhontsev.magicdesk.hosted.HostedWindowInteraction.Action.MINIMIZE
-                                        : io.github.mekhontsev.magicdesk.hosted.HostedWindowInteraction.Action.NONE, false)));
+                                        : io.github.mekhontsev.magicdesk.hosted.HostedWindowInteraction.Action.NONE, false),
+                        desktopOutput));
                 ArrayList<Window> snapshot = new ArrayList<>(catalog.size());
                 for (int index = 0; index < catalog.size(); ++index) snapshot.add(catalog.valueAt(index));
                 windows = List.copyOf(snapshot);
@@ -567,6 +571,21 @@ public final class WaylandSession implements AutoCloseable {
             try { command.run(); }
             catch (RemoteException error) { android.util.Log.w("LinuxNotifications", "Wayland settings receiver unavailable", error); }
         });
+    }
+
+    /**
+     * Replaces the outputs a nested whole-desktop compositor shows, one toplevel each; it
+     * reports each toplevel's output in {@link Window#desktopOutput}. The first call
+     * advertises the protocol, so a desktop calls it before its compositor starts.
+     */
+    public void desktopOutputs(List<DesktopOutput> outputs) {
+        int[] ids = new int[outputs.size()], xs = new int[outputs.size()], ys = new int[outputs.size()],
+                priorities = new int[outputs.size()];
+        for (int i = 0; i < outputs.size(); ++i) {
+            DesktopOutput output = outputs.get(i);
+            ids[i] = output.id(); xs[i] = output.x(); ys[i] = output.y(); priorities[i] = output.priority();
+        }
+        handler.post(() -> { if (!closed.get()) remote(() -> server.desktopOutputs(ids, xs, ys, priorities)); });
     }
 
     public void closeWindow(long window, boolean force) {

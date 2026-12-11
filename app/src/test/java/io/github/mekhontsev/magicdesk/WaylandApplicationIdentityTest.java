@@ -5,7 +5,11 @@ import org.junit.Test;
 public final class WaylandApplicationIdentityTest {
     @Test public void applicationLifetimeFollowsWindowsWhileManagerSessionsRemainRetained() throws Exception {
         RuntimeSourceFixture.verify("io.github.mekhontsev.magicdesk", """
-            static class WaylandSession { record Window(long id, boolean mapped) { } }
+            static class WaylandSession {
+                record Window(long id, boolean mapped, int desktopOutput) {
+                    Window(long id, boolean mapped) { this(id, mapped, 0); }
+                }
+            }
             static class Looper {
                 static Object getMainLooper() { return null; }
                 static Object myLooper() { return null; }
@@ -25,8 +29,7 @@ public final class WaylandApplicationIdentityTest {
             Runnable applicationTimeout=()->{};
             Object recentScope=new Object();
             int recorded;
-            boolean application=true,closed,desktop;
-            int outputs=1;
+            boolean application=true,closed;
             HostedApplicationLifetime applicationLifetime=new HostedApplicationLifetime();
             String id() { return "session"; }
             static class GraphicalSessions {
@@ -57,6 +60,8 @@ public final class WaylandApplicationIdentityTest {
                 check(f.applicationLifetime.hadWindows() && f.recorded==1 && f.MAIN.cancellations==1,"first window did not complete launch");
                 f.catalog=List.of(new WaylandSession.Window(1,true),new WaylandSession.Window(2,true)); f.changed();
                 check(f.recorded==1 && f.presentation.presented.equals(List.of(1L,2L)),"child window restarted launch");
+                f.catalog=List.of(new WaylandSession.Window(1,true),new WaylandSession.Window(3,true,2)); f.changed();
+                check(f.presentation.presented.equals(List.of(1L)),"a desktop output opened beside its viewer");
                 f.catalog=List.of(new WaylandSession.Window(1,false)); f.changed();
                 check(!f.closed && f.presentation.retained.equals(Set.of(1L)) && f.presentation.presented.isEmpty(),
                         "unmapping destroyed an existing client");
@@ -119,29 +124,5 @@ public final class WaylandApplicationIdentityTest {
             """ + RuntimeSourceFixture.methods("WaylandSessions", "recipeWindow", "windowRecipe", "host", "hostTaskId", "releaseHost", "forgetRecipe")
                     .replace("RecentApplicationStore.Entry", "Recipe"),
                 "HostedApplicationLifetime");
-    }
-
-    @Test public void desktopOutputsFollowCompositorCreationOrder() throws Exception {
-        RuntimeSourceFixture.verify("io.github.mekhontsev.magicdesk", """
-            static class WaylandSession {
-                record Window(long id, boolean mapped, long parent) { }
-            }
-            boolean desktop=true;
-            int outputs=2;
-            List<WaylandSession.Window> catalog=List.of();
-            List<WaylandSession.Window> windows() { return catalog; }
-            public static void verify() {
-                Fixture f=new Fixture();
-                check(f.outputWindow(0)==0 && f.outputWindow(1)==0,"an output was chosen before it existed");
-                f.catalog=List.of(new WaylandSession.Window(9,true,0),new WaylandSession.Window(4,false,0));
-                check(f.outputWindow(0)==0 && f.outputWindow(1)==9,"an unmapped first output was skipped");
-                f.catalog=List.of(new WaylandSession.Window(12,true,4),new WaylandSession.Window(9,true,0),
-                        new WaylandSession.Window(4,true,0));
-                check(f.outputWindow(0)==4 && f.outputWindow(1)==9,"outputs did not follow creation order");
-                check(f.outputWindow(2)==0 && f.outputWindow(-1)==0,"an output beyond the requested count");
-                f.desktop=false;
-                check(f.outputWindow(0)==0,"an application session chose a desktop output");
-            }
-            """ + RuntimeSourceFixture.methods("WaylandSessions", "outputWindow"));
     }
 }

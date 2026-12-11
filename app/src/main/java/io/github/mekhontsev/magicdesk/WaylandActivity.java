@@ -79,11 +79,8 @@ public final class WaylandActivity extends HostedViewerActivity implements Wayla
         }
         var windows = session.windows();
         if (pendingLaunch) {
-            // A desktop across several displays opens here with its first output; the others
-            // open on their own displays.
-            window = session.outputs > 1 ? session.outputWindow(0)
-                    : windows.stream().filter(WaylandSession.Window::mapped)
-                            .mapToLong(WaylandSession.Window::id).findFirst().orElse(0);
+            var display = getDisplay();
+            window = session.launchWindow(windows, display == null ? -1 : display.getDisplayId());
             if (window == 0) {
                 status.setVisibility(View.VISIBLE);
                 status.setText(!session.error().isEmpty() ? session.error() : getString(R.string.graphics_waiting_application));

@@ -661,7 +661,10 @@ public final class SettingsActivity extends Activity
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     final boolean saved = DisplayProfileStore.saveArrangement(view.arrangement(), set.densities());
                     saveSetting(saved);
-                    if (saved) X11Sessions.arrangementChanged();
+                    if (saved) {
+                        X11Sessions.arrangementChanged();
+                        WaylandSessions.arrangementChanged();
+                    }
                 })
                 .show();
     }

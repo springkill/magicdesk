@@ -18,14 +18,18 @@ public final class WaylandActivitySnapshotTest {
             static class Session {
                 String name="Wayland";
                 boolean desktop;
-                int outputs=1;
-                long outputWindow(int index) { throw new AssertionError("a one-output desktop chose an output"); }
                 int reads;
                 Presentation presentation=new Presentation();
                 List<WaylandSession.Window> catalog=List.of(new WaylandSession.Window(7,true,"Browser"));
                 List<WaylandSession.Window> windows() {
                     reads++;
                     var result=catalog; catalog=List.of(); return result;
+                }
+                int launchDisplay=-2;
+                long launchWindow(List<WaylandSession.Window> windows,int displayId) {
+                    launchDisplay=displayId;
+                    return windows.stream().filter(WaylandSession.Window::mapped)
+                            .mapToLong(WaylandSession.Window::id).findFirst().orElse(0);
                 }
                 String state() { return "READY"; }
                 String error() { return ""; }
@@ -48,6 +52,8 @@ public final class WaylandActivitySnapshotTest {
             Label status=new Label(); Surface surface=new Surface(); Content content=new Content();
             WaylandHostBinding binding;
             String title;
+            static class Display { int getDisplayId() { return 5; } }
+            Display getDisplay() { return new Display(); }
             boolean isDestroyed() { return false; }
             boolean isFinishing() { return finishing; }
             void finishAndRemoveTask() { finishing=true; }
@@ -61,6 +67,7 @@ public final class WaylandActivitySnapshotTest {
                     f.changed();
                     check(!f.finishing && f.session.reads==1 && "Browser".equals(f.title),
                             "one callback must use one retained catalog");
+                    check(!pending || f.session.launchDisplay==5,"a pending launch ignored its display");
                     f.changed();
                     check(f.finishing && f.session.reads==2,"destroyed window retained its host");
                 }

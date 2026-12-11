@@ -503,26 +503,41 @@ Ordinary application hosts retain their existing viewport policy.
 
 ## Extended Desktop
 
-One whole-desktop Wayland session can span two to four displays. The desktop
-entry starts with `MAGICDESK_DESKTOP_OUTPUTS` set to the display count; the
-guest's [ShrootKit](https://github.com/springkill/shrootkit) session script
-starts its nested compositor with that many outputs (KWin `--output-count`,
-Weston `--output-count`), and each output is one host toplevel. A compositor
-creates its outputs in order and window IDs follow creation, so
-`WaylandSessions.Session.outputWindow` is the index-th toplevel by ID.
-`WaylandExtendedDesktop` starts the entry on the first display, whose viewer shows
-the first output, which the compositor treats as primary, and then opens each
-further output in its own full-screen whole-desktop `WaylandActivity` on the next
-display. A session that spans displays does not present new toplevels by
-itself; the extension places them. Each viewer keeps its own Surface, density,
-input and lifetime, and closing one keeps the session and its other outputs.
+One whole-desktop Wayland session can span two to four displays, and its
+outputs follow the displays while it runs. The host announces the desktop's
+outputs through the MagicDesk protocol `magicdesk_desktop_outputs_v1`
+(`wayland-runtime/protocol/magicdesk-desktop-outputs-v1.xml`): an `output`
+event adds or moves an output (nonzero ID, logical position, priority 0 for
+the primary), `removed` removes one, and `done` ends each batch. A nested
+compositor opens one host toplevel per output and tags it with `assign`, so the
+host never infers outputs from creation order. Every whole desktop starts with
+one output; the compositor reads the outputs when it binds the global, before
+the desktop command starts. ShrootKit's private KWin implements the protocol;
+see [ShrootKit](https://github.com/springkill/shrootkit).
 
-The compositor arranges and scales its outputs; it does not read the Android
-display arrangement. The Android pointer crosses between viewers through
-routed display input and enters each output's window like any host pointer.
-The output count is fixed when the compositor starts: a running session with
-fewer outputs than displays is reported, not restarted. GNOME's nested shell
-opens one window, so its session script rejects several outputs. Secondary
+`WaylandDesktopOutputs` owns the outputs of one session and the display each
+shows on; `WaylandExtendedDesktop` adapts it to Android:
+
+- Extending a desktop, from Settings or a connection layout, gives every
+  requested display without an output one, the first requested display primary.
+  A session that is not running starts on the first display, whose launch viewer
+  shows the first output. Each further output opens in its own full-screen
+  whole-desktop `WaylandActivity` with its own Surface, density, input and
+  lifetime. Toplevels tied to an output are never presented beside a viewer.
+- A disconnected display removes its output; the compositor moves that
+  output's windows to the others. The last output stays and shows wherever the
+  desktop opens next. Reconnecting the display extends the running session
+  again through the connection layout.
+- Positions follow the Android display arrangement with each output as large
+  as its toplevel, as `ExtendedDisplayLayout` places them, so displays that
+  touch keep touching. They are announced again when a toplevel resizes, a
+  display changes or the user saves another arrangement. Outputs without an
+  arranged display or a sized toplevel form a row beside the others.
+
+The Android pointer crosses between viewers through routed display input and
+enters each output's window like any host pointer. A compositor without the
+protocol (stock KWin, Weston, GNOME) keeps one window: its desktop opens
+normally, and extending it reports that the outputs did not open. Secondary
 displays receive the same fullscreen default as an
 [extended X11 desktop](x11.md#extended-desktop), held by the session until it stops.
 

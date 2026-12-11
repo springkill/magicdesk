@@ -28,7 +28,11 @@ typedef struct {
     bool maximized;
     uint64_t minimize_serial;
     bool minimize_requested;
+    uint32_t desktop_output; /* Assigned magicdesk_desktop_outputs_v1 output, or zero. */
 } MdwWindow;
+
+/* One output of a nested whole desktop, at its position in the desktop's logical space. */
+typedef struct { uint32_t id; int32_t x, y; uint32_t priority; } MdwDesktopOutput;
 
 typedef enum { MDW_BACKGROUND, MDW_BOTTOM, MDW_TOP, MDW_OVERLAY } MdwLayer;
 typedef enum { MDW_KEYBOARD_NONE, MDW_KEYBOARD_ON_DEMAND, MDW_KEYBOARD_EXCLUSIVE } MdwKeyboard;
@@ -136,6 +140,9 @@ int mdw_server_connect(MdwServer *server);
 void mdw_server_accept(MdwServer *server, int fd);
 int mdw_server_dispatch(MdwServer *server, int timeout_ms);
 void mdw_server_destroy(MdwServer *server);
+/* Replaces a nested whole desktop's outputs; the first call advertises magicdesk_desktop_outputs_v1.
+ * Needs one to sixteen outputs with distinct nonzero ids and distinct priorities. */
+bool mdw_server_desktop_outputs(MdwServer *server, const MdwDesktopOutput *outputs, size_t count);
 /* Explicit shell admission. Removing the output closes its shell surfaces, not applications. */
 bool mdw_server_shell_output(MdwServer *server, int width, int height);
 bool mdw_server_toplevel(MdwServer *server, uint64_t id, const char *title, const char *app_id,

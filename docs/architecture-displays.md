@@ -732,8 +732,8 @@ setting, a `DisplayConnectionLayout`. It gives the connected display and the
 built-in display one role each: unchanged, Desktop, or a Linux whole-desktop
 entry opened full-screen. Settings offers the role pairs in
 `DisplayConnectionLayout.CHOICES`. One Linux entry on both displays is a
-single X11 desktop spanning them, not two sessions; see "Extended Desktop" in
-`docs/x11.md`.
+single desktop spanning them, not two sessions; see "Extended Desktop" in
+`docs/wayland.md` and `docs/x11.md`.
 `RuntimeDisplayCoordinator` reports added, changed and removed displays
 separately, and only an addition is a request. The runtime service must already
 be running: Android has no manifest broadcast for display connection. Displays

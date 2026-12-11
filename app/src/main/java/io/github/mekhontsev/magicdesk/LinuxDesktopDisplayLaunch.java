@@ -51,16 +51,7 @@ final class LinuxDesktopDisplayLaunch {
      */
     static void start(final Context context, final String entryPath, final int displayId,
             final Consumer<Throwable> complete) {
-        start(context, entryPath, displayId, 1, complete);
-    }
-
-    /**
-     * As {@link #start(Context, String, int, Consumer)}, asking a Wayland desktop for {@code outputs}
-     * host windows. The viewer on {@code displayId} shows the first; the caller places the others.
-     */
-    static void start(final Context context, final String entryPath, final int displayId, final int outputs,
-            final Consumer<Throwable> complete) {
-        DesktopLaunchRequest request;
+        final DesktopLaunchRequest request;
         final ToolLaunchTarget target = ToolLaunchTarget.display(displayId);
         final String uniqueId;
         try {
@@ -74,9 +65,6 @@ final class LinuxDesktopDisplayLaunch {
             request = ApplicationEntryLauncher.present(
                     DesktopLaunchRequest.from(application, DesktopLaunchArguments.empty(), entryPath), target,
                     DesktopLaunchPresentation.forMode(DesktopLaunchMode.FULLSCREEN));
-            if (outputs != 1) {
-                request = request.withExec(request.exec.withGraphics(request.exec.graphics.withOutputs(outputs)));
-            }
             uniqueId = DesktopDisplayCatalog.require(displayId, null).uniqueId;
         } catch (IOException | RuntimeException error) {
             complete.accept(error);

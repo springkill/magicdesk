@@ -53,6 +53,7 @@ struct MdwServer {
     struct MdwCursor *cursor;
     struct MdwPointer *pointer;
     struct MdwContent *content;
+    struct MdwDesktopOutputs *desktop_outputs;
     bool keyboard_initialized;
     struct wl_listener modifiers;
     MdwOutput *pointer_owner, *keyboard_owner;
@@ -99,6 +100,9 @@ bool mdw_output_caret(MdwOutput *output, struct wlr_surface *surface, const stru
 bool mdw_input_text(MdwServer *server, uint64_t editor, const char *text, bool composing, int cursor);
 bool mdw_input_edit_text(MdwServer *server, uint64_t editor, uint32_t revision, uint32_t before, uint32_t after,
     const char *replacement, bool composing, int cursor);
+/* Records which desktop output a nested compositor's toplevel shows; false if surface is no toplevel. */
+bool mdw_toplevel_assign_output(MdwServer *server, struct wlr_surface *surface, uint32_t output);
+void mdw_desktop_outputs_finish(MdwServer *server);
 bool mdw_content_init(MdwServer *server);
 void mdw_content_finish(MdwServer *server);
 bool mdw_content_pointer_held(MdwServer *server);

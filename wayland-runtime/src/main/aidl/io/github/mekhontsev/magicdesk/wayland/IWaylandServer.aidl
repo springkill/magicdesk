@@ -24,6 +24,8 @@ interface IWaylandServer {
     oneway void editText(long output, long editor, long revision, int before, int after, in byte[] text, boolean composing, int cursor);
     oneway void frameConsumed(long output, long serial);
     oneway void closeWindow(long window, boolean force);
+    /** Replaces a nested whole desktop's outputs; see magicdesk-desktop-outputs-v1.xml. */
+    oneway void desktopOutputs(in int[] ids, in int[] xs, in int[] ys, in int[] priorities);
     oneway void confirmFullscreen(long window, long serial, boolean fullscreen);
     oneway void confirmMaximized(long window, long serial, boolean maximized);
     oneway void confirmMinimize(long window, long serial);

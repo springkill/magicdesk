@@ -60,6 +60,7 @@ public final class GraphicsSessionTeardownTest {
                 Owner offscreen = () -> events.add("offscreen"), renderer = () -> events.add("renderer");
                 Owner resources = () -> events.add("resources");
                 Owner notifications = () -> events.add("notifications"), tray = () -> events.add("tray");
+                Owner extension = () -> events.add("extension");
                 void unregister() { events.add("admission"); throw new IllegalArgumentException("admission"); }
                 void changed() { events.add("changed"); }
                 public static void verify() {
@@ -69,7 +70,7 @@ public final class GraphicsSessionTeardownTest {
                     catch (IllegalStateException e) {
                         check(e.getMessage().equals("presentation"), "first failure replaced");
                     }
-                    check(events.containsAll(List.of("admission", "timeout", "app-timeout", "notifications", "tray", "offscreen",
+                    check(events.containsAll(List.of("admission", "timeout", "app-timeout", "notifications", "tray", "extension", "offscreen",
                             "renderer", "resources", "journal", "changed")), "independent release skipped: "+events);
                     check(SESSIONS.get(old.id()) == replacement, "another registration was removed");
                     check(old.state.equals("FAILED") && old.error.equals("device lost"), "terminal reason lost");

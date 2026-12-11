@@ -45,10 +45,6 @@ final class DesktopExecSpec {
                 workingDirectory);
     }
 
-    DesktopExecSpec withGraphics(final GraphicalLaunchOptions value) {
-        return new DesktopExecSpec(backend, command, terminal, workingDirectory, value, syntax);
-    }
-
     DesktopExecSpec withCommand(final String value) {
         return new DesktopExecSpec(
                 backend, value, terminal, workingDirectory, graphics, Syntax.PREPARED);

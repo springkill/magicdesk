@@ -38,6 +38,9 @@ public final class ShellThemesTest {
             assertEquals(files, paths.map(path -> path.getFileName().toString()).collect(java.util.stream.Collectors.toSet()));
         }
         assertEquals(java.util.Set.of("horizon", "workbench", "material", "cupertino", "glass-dock", "two-panels", "contours"), ids);
+        assertEquals("the default theme is offered first", ShellThemes.DEFAULT_ID, ShellThemes.ENTRIES.get(0).id());
+        var horizon = load(ShellThemes.DEFAULT_ID);
+        assertEquals(horizon, WorkspaceAppearance.restore(ShellAppearanceJson.encode(horizon).toString(), "{}").current());
     }
 
     @Test public void invalidNamesNeverOpenPathsAndMalformedDocumentsCloseTheirInput() {

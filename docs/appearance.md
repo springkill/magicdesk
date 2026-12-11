@@ -24,7 +24,6 @@ publication path as imported documents:
 | [Glass Dock](../app/src/main/assets/themes/glass-dock.json) | Translucent floating dock and grid-style Start; initially dark. |
 | [Two Panels](../app/src/main/assets/themes/two-panels.json) | Top status panel with Start, plus a separate bottom task dock. |
 | [Contours](../app/src/main/assets/themes/contours.json) | Animated AGSL contour wallpaper and translucent bottom panel. |
-| [Horizon](../app/src/main/assets/themes/horizon.json) | Inset bottom panel with network and media volume indicators when space permits. |
 
 Secondary controls adapt to available width. Start, tasks, open tasks and quick
 controls remain available. These bundled themes contain no external assets or

@@ -37,7 +37,7 @@ public final class AppearanceStore {
         SystemAppearancePalette.initialize(context, AppearanceStore::changed);
         sPreferences = context.getSharedPreferences("shell-appearance", Context.MODE_PRIVATE);
         WorkspaceAppearance loaded = WorkspaceAppearance.defaults();
-        try { loaded = WorkspaceAppearance.restore(sPreferences.getString("document", "{}"), "{}"); }
+        try { loaded = WorkspaceAppearance.restore(savedOrDefaultDocument(context), "{}"); }
         catch (Exception error) { android.util.Log.w("MagicDeskAppearance", "Invalid saved appearance", error); }
         try { loaded = WorkspaceAppearance.restore(loaded.savedGlobal(), sPreferences.getString("overrides", "{}")); }
         catch (Exception error) { android.util.Log.w("MagicDeskAppearance", "Invalid saved appearance overrides", error); }
@@ -60,6 +60,17 @@ public final class AppearanceStore {
             }
             if (finishRestore(before, generation, pending, prepared)) changed();
         }, "MagicDeskAppearance").start();
+    }
+
+    private static String savedOrDefaultDocument(Context context) {
+        final String saved = sPreferences.getString("document", null);
+        if (saved != null) return saved;
+        try {
+            return ShellAppearanceJson.encode(ShellThemes.load(ShellThemes.DEFAULT_ID, context.getAssets()::open)).toString();
+        } catch (Exception error) {
+            android.util.Log.w("MagicDeskAppearance", "Default theme unavailable", error);
+            return "{}";
+        }
     }
 
     private static synchronized boolean finishRestore(Resolved before, long generation, WorkspaceAppearance pending,

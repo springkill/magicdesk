@@ -802,6 +802,7 @@
     <string name="settings_display_role_linux">Linux-Desktop</string>
     <string name="settings_display_connection_extended">Ein Linux-Desktop über beide Bildschirme</string>
     <string name="settings_display_connection_no_linux">Kein Linux-Desktop installiert. Installieren Sie zuerst eine Linux-Umgebung mit einer Desktop-Sitzung.</string>
+    <string name="settings_display_connection_no_x11">Ein Desktop über mehrere Displays braucht einen X11-Linux-Desktop. Installieren Sie einen mit X11-Einträgen.</string>
     <string name="settings_open_touchpad_automatically">Touchpad automatisch öffnen</string>
     <string name="settings_keyboard_on_app_display">Tastatur auf App-Bildschirm anzeigen</string>
     <string name="keyboard_placement_failed">Positionierung der Bildschirmtastatur nicht verfügbar; Eingaberouting bleibt aktiv. %1$s</string>
@@ -1286,9 +1287,9 @@
     <string name="linux_install_name_invalid">Bis zu 64 Buchstaben, Ziffern, Punkte, Binde- oder Unterstriche; Beginn mit Buchstabe oder Ziffer.</string>
     <string name="linux_install_graphics">Grafik</string>
     <string name="linux_install_gpu_software">Software-Rendering</string>
-    <string name="linux_install_gpu_software_detail">Funktioniert auf jedem Gerät. Empfohlen.</string>
+    <string name="linux_install_gpu_software_detail">Funktioniert auf jedem Gerät ohne Build; die Grafik ist langsamer.</string>
     <string name="linux_install_gpu_auto">Automatische GPU-Beschleunigung</string>
-    <string name="linux_install_gpu_auto_detail">Nutzt Turnip auf unterstützten Adreno-GPUs, sonst Software. Baut Mesa, das dauert.</string>
+    <string name="linux_install_gpu_auto_detail">Empfohlen. Nutzt Turnip auf unterstützten Adreno-GPUs, sonst Software. Baut Mesa, das dauert.</string>
     <string name="linux_install_gpu_turnip">Turnip (Adreno)</string>
     <string name="linux_install_gpu_turnip_detail">Hardwarebeschleunigung für unterstützte Adreno-GPUs. Benötigt mehrere GB und baut Mesa.</string>
     <string name="linux_install_fonts">Schriften</string>

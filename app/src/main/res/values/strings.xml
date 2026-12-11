@@ -808,6 +808,7 @@
     <string name="settings_display_role_linux">Linux desktop</string>
     <string name="settings_display_connection_extended">One Linux desktop across both displays</string>
     <string name="settings_display_connection_no_linux">No Linux desktop is installed. Install a Linux environment with a desktop session first.</string>
+    <string name="settings_display_connection_no_x11">One desktop across several displays needs an X11 Linux desktop. Install one with X11 entries.</string>
     <string name="settings_open_touchpad_automatically">Open touchpad automatically</string>
     <string name="settings_keyboard_on_app_display">Show keyboard on app display</string>
     <string name="keyboard_placement_failed">Screen keyboard placement unavailable; input routing remains active. %1$s</string>
@@ -1287,9 +1288,9 @@
     <string name="linux_install_name_invalid">Use up to 64 letters, digits, dots, dashes or underscores, starting with a letter or digit.</string>
     <string name="linux_install_graphics">Graphics</string>
     <string name="linux_install_gpu_software">Software rendering</string>
-    <string name="linux_install_gpu_software_detail">Works on every device. Recommended.</string>
+    <string name="linux_install_gpu_software_detail">Works on every device without a build; graphics are slower.</string>
     <string name="linux_install_gpu_auto">Automatic GPU acceleration</string>
-    <string name="linux_install_gpu_auto_detail">Uses Turnip on supported Adreno GPUs, otherwise software. Builds Mesa, which takes a while.</string>
+    <string name="linux_install_gpu_auto_detail">Recommended. Uses Turnip on supported Adreno GPUs, otherwise software. Builds Mesa, which takes a while.</string>
     <string name="linux_install_gpu_turnip">Turnip (Adreno)</string>
     <string name="linux_install_gpu_turnip_detail">Hardware acceleration for supported Adreno GPUs. Needs several GB and builds Mesa.</string>
     <string name="linux_install_fonts">Fonts</string>

@@ -253,10 +253,13 @@ public final class SettingsActivity extends Activity
     }
 
     private void showLinuxDesktopChoice(final DisplayConnectionLayout layout,
-            final List<DesktopApplicationRepository.Entry> desktops, final String error) {
+            final List<DesktopApplicationRepository.Entry> found, final String error) {
+        final List<DesktopApplicationRepository.Entry> desktops = LinuxDesktopDisplayLaunch.forLayout(
+                found, entry -> entry.shortcut.graphics.protocol(), layout.spansLinux());
         if (desktops.isEmpty()) {
             UiDialogs.builder(this).setTitle(R.string.settings_display_role_linux)
-                    .setMessage(error == null ? getString(R.string.settings_display_connection_no_linux) : error)
+                    .setMessage(error != null ? error : getString(found.isEmpty()
+                            ? R.string.settings_display_connection_no_linux : R.string.settings_display_connection_no_x11))
                     .setPositiveButton(android.R.string.ok, null).show();
             return;
         }

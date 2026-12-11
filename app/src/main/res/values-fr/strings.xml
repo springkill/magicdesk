@@ -810,6 +810,7 @@
     <string name="settings_display_role_linux">Bureau Linux</string>
     <string name="settings_display_connection_extended">Un bureau Linux sur les deux écrans</string>
     <string name="settings_display_connection_no_linux">Aucun bureau Linux n’est installé. Installez d’abord un environnement Linux avec une session de bureau.</string>
+    <string name="settings_display_connection_no_x11">Un bureau sur plusieurs écrans nécessite un bureau Linux X11. Installez-en un avec des entrées X11.</string>
     <string name="settings_open_touchpad_automatically">Ouvrir automatiquement le pavé tactile</string>
     <string name="settings_keyboard_on_app_display">Afficher le clavier sur l\'écran de l\'app</string>
     <string name="keyboard_placement_failed">Positionnement du clavier indisponible ; le routage des entrées reste actif. %1$s</string>
@@ -1296,9 +1297,9 @@
     <string name="linux_install_name_invalid">Jusqu\'à 64 lettres, chiffres, points, tirets ou tirets bas, en commençant par une lettre ou un chiffre.</string>
     <string name="linux_install_graphics">Graphismes</string>
     <string name="linux_install_gpu_software">Rendu logiciel</string>
-    <string name="linux_install_gpu_software_detail">Fonctionne sur tous les appareils. Recommandé.</string>
+    <string name="linux_install_gpu_software_detail">Fonctionne sur tous les appareils sans compilation ; le rendu est plus lent.</string>
     <string name="linux_install_gpu_auto">Accélération GPU automatique</string>
-    <string name="linux_install_gpu_auto_detail">Utilise Turnip sur les GPU Adreno compatibles, sinon le rendu logiciel. Compile Mesa, ce qui prend du temps.</string>
+    <string name="linux_install_gpu_auto_detail">Recommandé. Utilise Turnip sur les GPU Adreno compatibles, sinon le rendu logiciel. Compile Mesa, ce qui prend du temps.</string>
     <string name="linux_install_gpu_turnip">Turnip (Adreno)</string>
     <string name="linux_install_gpu_turnip_detail">Accélération matérielle pour les GPU Adreno compatibles. Nécessite plusieurs Go et compile Mesa.</string>
     <string name="linux_install_fonts">Polices</string>

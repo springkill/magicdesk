@@ -52,6 +52,9 @@ and the install log. It reports success only for `result ok` with exit status
 zero, and offers **Retry** with `--resume` only when the result says
 `resume=yes`. Closing the window does not stop the installation. The console
 command remains the way to use options that the wizard does not show.
+Where a recipe's own graphics default is `keep` (software for a new
+environment), the wizard preselects `auto`: Turnip where an Adreno KGSL GPU is
+accessible, software otherwise. An explicit recipe default stays selected.
 
 The installer uses the library shown by `shroot --print-library`. User and
 Shell consoles identify themselves with `MAGICDESK_CONSOLE=1`. Opening Termux

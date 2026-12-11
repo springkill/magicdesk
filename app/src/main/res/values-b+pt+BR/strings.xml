@@ -810,6 +810,7 @@
     <string name="settings_display_role_linux">Área de trabalho Linux</string>
     <string name="settings_display_connection_extended">Uma área de trabalho Linux nas duas telas</string>
     <string name="settings_display_connection_no_linux">Nenhuma área de trabalho Linux instalada. Instale primeiro um ambiente Linux com uma sessão de área de trabalho.</string>
+    <string name="settings_display_connection_no_x11">Um desktop em várias telas precisa de um desktop Linux X11. Instale um com entradas X11.</string>
     <string name="settings_open_touchpad_automatically">Abrir touchpad automaticamente</string>
     <string name="settings_keyboard_on_app_display">Mostrar teclado na tela do app</string>
     <string name="keyboard_placement_failed">Posicionamento do teclado indisponível; o roteamento de entrada continua ativo. %1$s</string>
@@ -1296,9 +1297,9 @@
     <string name="linux_install_name_invalid">Use até 64 letras, dígitos, pontos, hífens ou sublinhados, começando com letra ou dígito.</string>
     <string name="linux_install_graphics">Gráficos</string>
     <string name="linux_install_gpu_software">Renderização por software</string>
-    <string name="linux_install_gpu_software_detail">Funciona em qualquer dispositivo. Recomendado.</string>
+    <string name="linux_install_gpu_software_detail">Funciona em qualquer dispositivo sem compilar; os gráficos são mais lentos.</string>
     <string name="linux_install_gpu_auto">Aceleração de GPU automática</string>
-    <string name="linux_install_gpu_auto_detail">Usa Turnip em GPUs Adreno compatíveis; caso contrário, software. Compila o Mesa, o que demora.</string>
+    <string name="linux_install_gpu_auto_detail">Recomendado. Usa Turnip em GPUs Adreno compatíveis; caso contrário, software. Compila o Mesa, o que demora.</string>
     <string name="linux_install_gpu_turnip">Turnip (Adreno)</string>
     <string name="linux_install_gpu_turnip_detail">Aceleração por hardware para GPUs Adreno compatíveis. Precisa de vários GB e compila o Mesa.</string>
     <string name="linux_install_fonts">Fontes</string>

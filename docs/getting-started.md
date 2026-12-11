@@ -451,7 +451,8 @@ without closing an existing workspace.
 what starts as a wired, wireless or simulated secondary display connects: Desktop
 or a full-screen Linux desktop on the new display, and optionally Desktop or the
 Linux desktop on the phone's own screen. Choosing a Linux role asks which
-installed Linux desktop session to open. **One Linux desktop across both displays**
+installed Linux desktop session to open; Wayland sessions are listed first and
+preselected. **One Linux desktop across both displays** lists only X11 sessions and
 opens a single X11 desktop that extends over both screens as placed in
 **Settings > Display input > Display arrangement**; the pointer moves between them. It needs MagicDesk to be running, so open
 it once after each reboot, and it waits for the phone to be unlocked. Displays that

@@ -810,6 +810,7 @@
     <string name="settings_display_role_linux">Escritorio Linux</string>
     <string name="settings_display_connection_extended">Un escritorio Linux en ambas pantallas</string>
     <string name="settings_display_connection_no_linux">No hay ningún escritorio Linux instalado. Instala primero un entorno Linux con una sesión de escritorio.</string>
+    <string name="settings_display_connection_no_x11">Un escritorio en varias pantallas necesita un escritorio Linux X11. Instale uno con entradas X11.</string>
     <string name="settings_open_touchpad_automatically">Abrir panel táctil automáticamente</string>
     <string name="settings_keyboard_on_app_display">Mostrar teclado en la pantalla de la app</string>
     <string name="keyboard_placement_failed">Ubicación del teclado no disponible; la entrada sigue dirigida. %1$s</string>
@@ -1296,9 +1297,9 @@
     <string name="linux_install_name_invalid">Usa hasta 64 letras, dígitos, puntos, guiones o guiones bajos, empezando por una letra o un dígito.</string>
     <string name="linux_install_graphics">Gráficos</string>
     <string name="linux_install_gpu_software">Renderizado por software</string>
-    <string name="linux_install_gpu_software_detail">Funciona en cualquier dispositivo. Recomendado.</string>
+    <string name="linux_install_gpu_software_detail">Funciona en cualquier dispositivo sin compilar; los gráficos son más lentos.</string>
     <string name="linux_install_gpu_auto">Aceleración GPU automática</string>
-    <string name="linux_install_gpu_auto_detail">Usa Turnip en GPU Adreno compatibles; si no, software. Compila Mesa, lo que tarda.</string>
+    <string name="linux_install_gpu_auto_detail">Recomendado. Usa Turnip en GPU Adreno compatibles; si no, software. Compila Mesa, lo que tarda.</string>
     <string name="linux_install_gpu_turnip">Turnip (Adreno)</string>
     <string name="linux_install_gpu_turnip_detail">Aceleración por hardware para GPU Adreno compatibles. Necesita varios GB y compila Mesa.</string>
     <string name="linux_install_fonts">Fuentes</string>

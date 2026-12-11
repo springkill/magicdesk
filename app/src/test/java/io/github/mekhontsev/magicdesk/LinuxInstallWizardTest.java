@@ -69,6 +69,18 @@ public final class LinuxInstallWizardTest {
         assertEquals("future", catalog.find("b").defaultGui());
     }
 
+    @Test public void graphicsMatchTheDeviceUnlessTheRecipeChoseAProfile() throws Exception {
+        final var catalog = LinuxInstallCatalog.parse("{\"format\":1,\"distributions\":["
+                + "{\"id\":\"a\",\"version\":\"1\",\"gui\":[\"apps\"],\"defaultGui\":\"apps\","
+                + "\"defaultGpu\":\"keep\",\"supportsPackageOptions\":true},"
+                + "{\"id\":\"b\",\"version\":\"1\",\"gui\":[\"plasma\"],\"defaultGui\":\"plasma\","
+                + "\"defaultGpu\":\"software\",\"supportsPackageOptions\":true}],"
+                + "\"gpu\":[\"keep\",\"software\",\"auto\",\"turnip\"],\"fonts\":[\"keep\"]}");
+        assertEquals("auto", LinuxInstallActivity.initialGpu(catalog.find("a"), catalog.gpu()));
+        assertEquals("software", LinuxInstallActivity.initialGpu(catalog.find("b"), catalog.gpu()));
+        assertEquals("keep", LinuxInstallActivity.initialGpu(catalog.find("a"), List.of("keep", "software")));
+    }
+
     @Test public void wizardValidationMatchesTheInstaller() {
         assertTrue(LinuxInstallCatalog.validName("debian") && LinuxInstallCatalog.validName("work-2.x_y"));
         for (String name : new String[] {null, "", "-x", ".x", "a b", "a/b", "x".repeat(65)}) {

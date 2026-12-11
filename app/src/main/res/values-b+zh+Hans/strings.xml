@@ -794,6 +794,7 @@
     <string name="settings_display_role_linux">Linux 桌面</string>
     <string name="settings_display_connection_extended">Linux 扩展桌面（跨两块屏）</string>
     <string name="settings_display_connection_no_linux">尚未安装 Linux 桌面。请先安装带桌面会话的 Linux 环境。</string>
+    <string name="settings_display_connection_no_x11">跨多个显示器的桌面需要 X11 Linux 桌面。请安装带 X11 入口的桌面。</string>
     <string name="settings_open_touchpad_automatically">自动打开触控板</string>
     <string name="settings_keyboard_on_app_display">在应用所在显示器上显示键盘</string>
     <string name="keyboard_placement_failed">无法设置屏幕键盘位置；输入路由仍然有效。%1$s</string>
@@ -1276,9 +1277,9 @@
     <string name="linux_install_name_invalid">最多 64 个字母、数字、点、连字符或下划线，并以字母或数字开头。</string>
     <string name="linux_install_graphics">图形</string>
     <string name="linux_install_gpu_software">软件渲染</string>
-    <string name="linux_install_gpu_software_detail">适用于所有设备，推荐。</string>
+    <string name="linux_install_gpu_software_detail">适用于所有设备，无需编译，但图形较慢。</string>
     <string name="linux_install_gpu_auto">自动 GPU 加速</string>
-    <string name="linux_install_gpu_auto_detail">在支持的 Adreno GPU 上使用 Turnip，否则使用软件渲染。需要编译 Mesa，耗时较长。</string>
+    <string name="linux_install_gpu_auto_detail">推荐。在支持的 Adreno GPU 上使用 Turnip，否则使用软件渲染。需要编译 Mesa，耗时较长。</string>
     <string name="linux_install_gpu_turnip">Turnip（Adreno）</string>
     <string name="linux_install_gpu_turnip_detail">为支持的 Adreno GPU 提供硬件加速。需要数 GB 空间并编译 Mesa。</string>
     <string name="linux_install_fonts">字体</string>

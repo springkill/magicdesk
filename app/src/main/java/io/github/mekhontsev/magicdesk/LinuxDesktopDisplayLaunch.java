@@ -4,8 +4,10 @@ import android.content.Context;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Opens a Linux whole-desktop entry full-screen on one display.
@@ -25,6 +27,18 @@ final class LinuxDesktopDisplayLaunch {
             if (isWholeDesktop(entry.shortcut)) desktops.add(entry);
         }
         return desktops;
+    }
+
+    /**
+     * The desktops a display layout can open, in the order offered. One desktop across several
+     * displays needs X11; on one display Wayland desktops come first and are the default.
+     */
+    static <T> List<T> forLayout(final List<T> desktops, final Function<T, GraphicalProtocol> protocol,
+            final boolean spans) {
+        return desktops.stream()
+                .filter(desktop -> !spans || protocol.apply(desktop) == GraphicalProtocol.X11)
+                .sorted(Comparator.comparingInt(desktop -> protocol.apply(desktop) == GraphicalProtocol.WAYLAND ? 0 : 1))
+                .toList();
     }
 
     static boolean isWholeDesktop(final DesktopApplicationShortcut shortcut) {

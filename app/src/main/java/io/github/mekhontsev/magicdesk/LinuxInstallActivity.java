@@ -137,7 +137,7 @@ public final class LinuxInstallActivity extends Activity implements LinuxInstall
         final boolean nameFollows = mName.isEmpty() || mDistribution != null && mName.equals(mDistribution.id());
         mDistribution = distribution;
         mGui = distribution.defaultGui();
-        mGpu = distribution.defaultGpu();
+        mGpu = initialGpu(distribution, mCatalog.gpu());
         mFonts = "";
         if (nameFollows) mName = distribution.id();
     }
@@ -340,6 +340,15 @@ public final class LinuxInstallActivity extends Activity implements LinuxInstall
         UiAppearance.text(note, UiColor.MUTED);
         note.setPadding(0, mUi.dp(16), 0, 0);
         mContent.addView(note);
+    }
+
+    /**
+     * The preselected graphics profile. A recipe that keeps software rendering by default is
+     * offered ShrootKit's device match instead: Turnip where an Adreno KGSL GPU is accessible,
+     * software otherwise. A recipe's own explicit default stays.
+     */
+    static String initialGpu(LinuxInstallCatalog.Distribution distribution, List<String> offered) {
+        return distribution.defaultGpu().equals("keep") && offered.contains("auto") ? "auto" : distribution.defaultGpu();
     }
 
     /** Arguments for a new installation, or for continuing one whose environment already exists. */

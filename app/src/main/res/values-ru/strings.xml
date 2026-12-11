@@ -822,6 +822,7 @@
     <string name="settings_display_role_linux">Рабочий стол Linux</string>
     <string name="settings_display_connection_extended">Один рабочий стол Linux на обоих экранах</string>
     <string name="settings_display_connection_no_linux">Рабочий стол Linux не установлен. Сначала установите окружение Linux с сеансом рабочего стола.</string>
+    <string name="settings_display_connection_no_x11">Для одного рабочего стола на нескольких дисплеях нужен рабочий стол Linux на X11. Установите его с входами X11.</string>
     <string name="settings_open_touchpad_automatically">Открывать тачпад автоматически</string>
     <string name="settings_keyboard_on_app_display">Клавиатура на экране приложения</string>
     <string name="keyboard_placement_failed">Размещение экранной клавиатуры недоступно; перенаправление ввода остаётся активно. %1$s</string>
@@ -1306,9 +1307,9 @@
     <string name="linux_install_name_invalid">До 64 букв, цифр, точек, дефисов или подчёркиваний; начинается с буквы или цифры.</string>
     <string name="linux_install_graphics">Графика</string>
     <string name="linux_install_gpu_software">Программная отрисовка</string>
-    <string name="linux_install_gpu_software_detail">Работает на любом устройстве. Рекомендуется.</string>
+    <string name="linux_install_gpu_software_detail">Работает на любом устройстве без сборки; графика медленнее.</string>
     <string name="linux_install_gpu_auto">Автоматическое ускорение GPU</string>
-    <string name="linux_install_gpu_auto_detail">Использует Turnip на поддерживаемых Adreno, иначе программную отрисовку. Собирает Mesa, это долго.</string>
+    <string name="linux_install_gpu_auto_detail">Рекомендуется. Использует Turnip на поддерживаемых Adreno, иначе программную отрисовку. Собирает Mesa, это долго.</string>
     <string name="linux_install_gpu_turnip">Turnip (Adreno)</string>
     <string name="linux_install_gpu_turnip_detail">Аппаратное ускорение для поддерживаемых Adreno. Требует нескольких ГБ и сборки Mesa.</string>
     <string name="linux_install_fonts">Шрифты</string>

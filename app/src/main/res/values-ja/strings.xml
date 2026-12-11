@@ -794,6 +794,7 @@
     <string name="settings_display_role_linux">Linux デスクトップ</string>
     <string name="settings_display_connection_extended">両方の画面にまたがる Linux デスクトップ</string>
     <string name="settings_display_connection_no_linux">Linux デスクトップがインストールされていません。先にデスクトップセッションを含む Linux 環境をインストールしてください。</string>
+    <string name="settings_display_connection_no_x11">複数のディスプレイにまたがるデスクトップには X11 の Linux デスクトップが必要です。X11 のエントリ付きでインストールしてください。</string>
     <string name="settings_open_touchpad_automatically">タッチパッドを自動的に開く</string>
     <string name="settings_keyboard_on_app_display">アプリの画面にキーボードを表示</string>
     <string name="keyboard_placement_failed">画面キーボードの配置が利用できません。入力のルーティングは有効のままです。%1$s</string>
@@ -1276,9 +1277,9 @@
     <string name="linux_install_name_invalid">英字、数字、ドット、ハイフン、アンダースコアで 64 文字以内。先頭は英字か数字にしてください。</string>
     <string name="linux_install_graphics">グラフィックス</string>
     <string name="linux_install_gpu_software">ソフトウェアレンダリング</string>
-    <string name="linux_install_gpu_software_detail">すべてのデバイスで動作します。おすすめです。</string>
+    <string name="linux_install_gpu_software_detail">すべてのデバイスでビルドなしに動作しますが、描画は遅くなります。</string>
     <string name="linux_install_gpu_auto">GPU アクセラレーションを自動選択</string>
-    <string name="linux_install_gpu_auto_detail">対応する Adreno GPU では Turnip、それ以外はソフトウェアを使用。Mesa をビルドするため時間がかかります。</string>
+    <string name="linux_install_gpu_auto_detail">おすすめです。対応する Adreno GPU では Turnip、それ以外はソフトウェアを使用。Mesa をビルドするため時間がかかります。</string>
     <string name="linux_install_gpu_turnip">Turnip（Adreno）</string>
     <string name="linux_install_gpu_turnip_detail">対応する Adreno GPU 向けのハードウェアアクセラレーション。数 GB の容量と Mesa のビルドが必要です。</string>
     <string name="linux_install_fonts">フォント</string>

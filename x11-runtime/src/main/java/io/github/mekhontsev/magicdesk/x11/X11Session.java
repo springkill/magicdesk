@@ -142,6 +142,7 @@ public final class X11Session implements AutoCloseable {
                     else nativeBind(nativeHandle, output.id, output.window);
                     if (output.monitored()) nativeMonitor(nativeHandle, output.id, output.monitor.left,
                             output.monitor.top, output.monitor.right, output.monitor.bottom, output.primaryMonitor);
+                    if (output.captured) nativePointerCapture(nativeHandle, output.id, output.window, true);
                     if (!output.borrowed() && output.width > 0) nativeResize(nativeHandle, output.id, output.window, output.width, output.height);
                 }
                 return null;
@@ -460,6 +461,7 @@ public final class X11Session implements AutoCloseable {
         private Output parent, dependents;
         private android.graphics.Rect monitor = new android.graphics.Rect();
         private boolean primaryMonitor;
+        private boolean captured;
         private java.util.function.Consumer<X11FamilyGeometry> geometryListener;
 
         private Output(int id, int window, boolean shellOutput) { this.id = id; this.window = window; this.shellOutput = shellOutput; }
@@ -529,6 +531,26 @@ public final class X11Session implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid pointer event");
             if (released || closed) return;
             handler.post(() -> { if (acceptsInput()) nativePointer(nativeHandle, id, window, x, y, button, down); });
+        }
+
+        /**
+         * Android pointer capture for this view. While captured, the X server draws the cursor and
+         * moves the pointer only through {@link #relative}; buttons and wheel act where it is.
+         */
+        public void pointerCapture(boolean value) {
+            if (released || closed) return;
+            handler.post(() -> {
+                if (released || captured == value) return;
+                captured = value;
+                if (connected) nativePointerCapture(nativeHandle, id, window, value);
+            });
+        }
+
+        /** Captured motion normalized to the displayed X11 content. */
+        public void relative(float dx, float dy) {
+            if (!Float.isFinite(dx) || !Float.isFinite(dy)) throw new IllegalArgumentException("Invalid relative motion");
+            if (released || closed || dx == 0 && dy == 0) return;
+            handler.post(() -> { if (captured && acceptsInput()) nativeRelative(nativeHandle, id, window, dx, dy); });
         }
 
         /** Scroll valuators in wheel units, positive right/down. Xorg owns legacy button emulation. */
@@ -744,6 +766,8 @@ public final class X11Session implements AutoCloseable {
     private static native void nativePresent(long handle, int output, int window, int serial, int left, int top, int right, int bottom);
     private static native void nativeResize(long handle, int output, int window, int width, int height);
     private static native void nativeMonitor(long handle, int output, int left, int top, int right, int bottom, boolean primary);
+    private static native void nativePointerCapture(long handle, int output, int window, boolean captured);
+    private static native void nativeRelative(long handle, int output, int window, float dx, float dy);
     private static native void nativePointer(long handle, int output, int window, float x, float y, int button, boolean down);
     private static native void nativeScroll(long handle, int output, int window, float x, float y, float horizontal, float vertical);
     private static native void nativeTouch(long handle, int output, int window, int contact, int phase, float x, float y, float pressure);

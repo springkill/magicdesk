@@ -34,6 +34,19 @@ final class X11ExtendedDesktop {
         thread.setDaemon(true);
         return thread;
     });
+    /** Task command queue. Secondary displays keep a fullscreen default while a desktop spans them. */
+    private static final ExtendedDisplayDefaults DEFAULTS = new ExtendedDisplayDefaults(
+            new ExtendedDisplayDefaults.Api() {
+                @Override
+                public void prepare(final int displayId) throws IOException {
+                    SecondaryDisplayWindowing.prepareFullscreen(displayId);
+                }
+
+                @Override
+                public void release(final int displayId) throws IOException {
+                    SecondaryDisplayWindowing.release(displayId);
+                }
+            });
 
     /** One viewer's output and Surface size; the owner is notified when density ownership changes. */
     private static final class Viewer {
@@ -54,11 +67,16 @@ final class X11ExtendedDesktop {
 
     /** {@code displays} in monitor order; the first is primary. */
     X11ExtendedDesktop(final List<Integer> displays) {
+        validate(displays);
+        mDisplays = List.copyOf(displays);
+        TaskCommandQueue.execute(() -> claimDefaults(this, mDisplays));
+    }
+
+    private static void validate(final List<Integer> displays) {
         if (displays.size() < 2 || displays.size() > X11ExtendedLayout.MONITOR_LIMIT
                 || displays.stream().distinct().count() != displays.size()) {
             throw new IllegalArgumentException("an extended desktop spans two to four distinct displays");
         }
-        mDisplays = List.copyOf(displays);
     }
 
     List<Integer> displays() { return mDisplays; }
@@ -67,11 +85,12 @@ final class X11ExtendedDesktop {
      * Shows {@code entryPath} on every display of {@code displays}. A running session of the
      * entry keeps its viewers where they are and gains one on each display without one;
      * otherwise the entry starts on the first display. Reads the guest catalog on the
-     * caller's thread, so the caller is off the UI thread. {@code complete} runs once on the
-     * main thread with null or the first failure; displays already shown stay shown.
+     * caller's thread, so the caller is off the UI thread. {@code done} runs once on the
+     * main thread with null or the first failure; displays already shown stay shown. Runs on
+     * the task command queue, which prepares each secondary display before its viewer opens.
      */
     static void start(final Context context, final String entryPath, final List<Integer> displays,
-            final Consumer<Throwable> complete) {
+            final Consumer<Throwable> done) {
         final String key;
         try {
             final DesktopEntry entry = DesktopEntrySource.GUEST.read(context, entryPath);
@@ -82,12 +101,19 @@ final class X11ExtendedDesktop {
             if (shortcut.graphics.protocol() != GraphicalProtocol.X11) {
                 throw new IllegalStateException("only an X11 desktop can span several displays");
             }
-            new X11ExtendedDesktop(displays);
+            validate(displays);
             key = RecentApplications.describe(context, shortcut, entryPath).key();
         } catch (IOException | RuntimeException error) {
-            MAIN.post(() -> complete.accept(error));
+            MAIN.post(() -> done.accept(error));
             return;
         }
+        // The launch holds the defaults until the extended desktop it creates claims them itself.
+        final Object launch = new Object();
+        claimDefaults(launch, displays);
+        final Consumer<Throwable> complete = error -> {
+            TaskCommandQueue.execute(() -> dropDefaults(launch));
+            done.accept(error);
+        };
         if (running(key) != null) {
             // Moving the running viewer to the first display would leave its own display empty.
             MAIN.post(() -> extend(context, key, entryPath, displays, 0, complete));
@@ -200,6 +226,12 @@ final class X11ExtendedDesktop {
         apply();
     }
 
+    /** Whether {@code owner}'s viewer shows a monitor of the extended screen. */
+    boolean spans(final Object owner) {
+        final Viewer viewer = mViewers.get(owner);
+        return viewer != null && viewer.assigned != null && !viewer.assigned.isEmpty();
+    }
+
     /** Whether a viewer on {@code displayId} owns the X screen's density and refresh rate. */
     boolean ownsDensity(final int displayId) {
         if (mMonitors.isEmpty()) return true;
@@ -218,6 +250,7 @@ final class X11ExtendedDesktop {
     void close() {
         if (mClosed) return;
         mClosed = true;
+        TaskCommandQueue.execute(() -> dropDefaults(this));
         mGeneration++;
         for (final Viewer viewer : mViewers.values()) clear(viewer);
         final List<Viewer> viewers = new ArrayList<>(mViewers.values());
@@ -266,12 +299,14 @@ final class X11ExtendedDesktop {
         final boolean wasExtended = !mMonitors.isEmpty();
         mMonitors = X11ExtendedLayout.place(screens);
         final int primary = primaryMonitor();
+        final List<Viewer> spanChanged = new ArrayList<>();
         for (final Viewer viewer : mViewers.values()) {
             final X11ExtendedLayout.Monitor monitor = byDisplay.get(viewer.displayId) == viewer
                     ? mMonitors.get(viewer.displayId) : null;
             final Rect bounds = monitor == null ? new Rect()
                     : new Rect(monitor.left(), monitor.top(), monitor.right(), monitor.bottom());
             if (bounds.equals(viewer.assigned)) continue;
+            if (bounds.isEmpty() != (viewer.assigned == null || viewer.assigned.isEmpty())) spanChanged.add(viewer);
             viewer.assigned = bounds;
             try {
                 viewer.output.setMonitor(bounds, viewer.displayId == primary);
@@ -282,9 +317,12 @@ final class X11ExtendedDesktop {
         if (wasExtended != !mMonitors.isEmpty()) {
             Log.i(TAG, mMonitors.isEmpty() ? "the desktop returned to one display"
                     : "the desktop spans displays " + mMonitors.keySet());
-            for (final Viewer viewer : new ArrayList<>(mViewers.values())) {
-                if (viewer.changed != null) viewer.changed.run();
-            }
+            spanChanged.clear();
+            spanChanged.addAll(mViewers.values());
+        }
+        // Density ownership and pointer capture follow whether each viewer shows a monitor.
+        for (final Viewer viewer : spanChanged) {
+            if (viewer.changed != null) viewer.changed.run();
         }
     }
 
@@ -300,6 +338,23 @@ final class X11ExtendedDesktop {
             if (viewer.displayId == displayId && viewer.width > 0 && viewer.height > 0) found = viewer;
         }
         return found;
+    }
+
+    /** Task command queue. Without shell access a viewer keeps the display's own default. */
+    private static void claimDefaults(final Object owner, final List<Integer> displays) {
+        try {
+            DEFAULTS.claim(owner, displays);
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "a secondary display keeps its default windowing mode", error);
+        }
+    }
+
+    private static void dropDefaults(final Object owner) {
+        try {
+            DEFAULTS.drop(owner);
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "could not restore a secondary display's default windowing mode", error);
+        }
     }
 
     private static void clear(final Viewer viewer) {

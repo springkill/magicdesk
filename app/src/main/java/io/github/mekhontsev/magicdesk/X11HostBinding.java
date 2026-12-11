@@ -11,6 +11,7 @@ final class X11HostBinding implements X11Sessions.Listener {
     private final boolean application;
     private final Runnable changed;
     private X11Session.Output output;
+    private X11SurfaceOutput surfaceOutput;
     private HostedContentExchange exchange;
     private HostedContentExchange dependentExchange;
     private HostedFamilyWindows family;
@@ -52,7 +53,8 @@ final class X11HostBinding implements X11Sessions.Listener {
         if (present && output == null) {
             try {
                 output = session.openOutput(window);
-                surface.bind(new X11SurfaceOutput(output, this::surfaceSized));
+                surfaceOutput = new X11SurfaceOutput(output, this::surfaceSized);
+                surface.bind(surfaceOutput);
                 surface.gamepads(session.execution.gamepads());
                 exchange = new HostedContentExchange(activity, surface, new X11ContentExchange(activity, session, output));
                 if (window != 0) family = new HostedFamilyWindows(activity, surface, new HostedFamilyWindows.Backend() {
@@ -111,6 +113,8 @@ final class X11HostBinding implements X11Sessions.Listener {
         }
         if (extension != null)
             extension.attach(this, displayId(), output, surfaceWidth, surfaceHeight, this::updateDensity);
+        // A monitor's pointer belongs to the X server, which moves it across every monitor.
+        if (surfaceOutput != null) surfaceOutput.wantCapture(extension != null && extension.spans(this));
     }
 
     private void detachExtension() {
@@ -220,6 +224,7 @@ final class X11HostBinding implements X11Sessions.Listener {
         surfaceWidth = surfaceHeight = 0;
         family = null;
         output = null;
+        surfaceOutput = null;
         dependentOutput = null;
         // Also covers a bind that failed before the SurfaceView could take ownership.
         ResourceCleanup.run(() -> { if (previousFamily != null) previousFamily.close(); }, this::releaseExchange,

@@ -9,6 +9,11 @@ final class X11SurfaceOutput implements HostedShellOutput {
 
     private final X11Session.Output output;
     private final SizeListener sized;
+    // UI thread. A monitor of an extended desktop asks for pointer capture: the X server then
+    // moves and draws the pointer across every monitor, so it never crosses Android displays.
+    private java.util.function.LongConsumer captureListener;
+    private boolean captureWanted;
+    private long captureSerial, lastSerial;
 
     X11SurfaceOutput(X11Session.Output output) { this(output, null); }
 
@@ -18,7 +23,42 @@ final class X11SurfaceOutput implements HostedShellOutput {
         output.setSurface(surface, width, height);
         if (surface != null && sized != null) sized.sized(width, height);
     }
-    @Override public void focus() { output.focus(); }
+    @Override public void focus() {
+        output.focus();
+        // A request ends when the view cannot hold capture; focus makes it eligible again.
+        requestCapture();
+    }
+    @Override public void captureListener(java.util.function.LongConsumer listener) {
+        captureListener = listener;
+        captureSerial = 0;
+        requestCapture();
+    }
+    /** UI thread. Whether this view should hold pointer capture. */
+    void wantCapture(boolean wanted) {
+        if (captureWanted == wanted) return;
+        captureWanted = wanted;
+        if (wanted) requestCapture();
+        else if (captureSerial != 0) {
+            captureSerial = 0;
+            if (captureListener != null) captureListener.accept(0);
+        }
+    }
+    private void requestCapture() {
+        if (!captureWanted || captureSerial != 0 || captureListener == null) return;
+        captureSerial = ++lastSerial;
+        captureListener.accept(captureSerial);
+    }
+    @Override public void pointerCapture(long serial, boolean captured) {
+        if (captured) {
+            if (serial == captureSerial) output.pointerCapture(true);
+            return;
+        }
+        if (serial == captureSerial) captureSerial = 0;
+        output.pointerCapture(false);
+    }
+    @Override public void relative(long serial, float dx, float dy) {
+        if (serial != 0 && serial == captureSerial) output.relative(dx, dy);
+    }
     @Override public void blur() { output.blur(); }
     @Override public java.util.concurrent.CompletableFuture<Void> present(Surface surface, ShellBounds viewport) {
         return output.present(surface, new io.github.mekhontsev.magicdesk.x11.X11ShellSurface.Rect(

@@ -337,6 +337,16 @@ extern "C" JNIEXPORT void JNICALL JNI(X11Session_nativePointer)(JNIEnv*, jclass,
     lorieOutputPointer(((Connection*)ptr)->native, output, window, x, y, button, down);
 }
 
+extern "C" JNIEXPORT void JNICALL JNI(X11Session_nativePointerCapture)(JNIEnv*, jclass, jlong ptr,
+        jint output, jint window, jboolean captured) {
+    lorieOutputPointerCapture(((Connection*)ptr)->native, output, window, captured);
+}
+
+extern "C" JNIEXPORT void JNICALL JNI(X11Session_nativeRelative)(JNIEnv*, jclass, jlong ptr,
+        jint output, jint window, jfloat dx, jfloat dy) {
+    lorieOutputRelative(((Connection*)ptr)->native, output, window, dx, dy);
+}
+
 extern "C" JNIEXPORT void JNICALL JNI(X11Session_nativeScroll)(JNIEnv*, jclass, jlong ptr,
         jint output, jint window, jfloat x, jfloat y, jfloat horizontal, jfloat vertical) {
     lorieOutputScroll(((Connection*)ptr)->native, output, window, x, y, horizontal, vertical);

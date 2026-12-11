@@ -115,9 +115,14 @@ public final class X11HostBindingTest {
                 }
             }
             interface HostedShellOutput { }
-            record X11SurfaceOutput(X11Session.Output output, SizeListener sized) implements HostedShellOutput {
+            static class X11SurfaceOutput implements HostedShellOutput {
                 interface SizeListener { void sized(int width, int height); }
+                final X11Session.Output output; final SizeListener sized; Boolean capture;
                 X11SurfaceOutput(X11Session.Output output) { this(output, null); }
+                X11SurfaceOutput(X11Session.Output output, SizeListener sized) { this.output = output; this.sized = sized; }
+                X11Session.Output output() { return output; }
+                SizeListener sized() { return sized; }
+                void wantCapture(boolean wanted) { capture = wanted; }
             }
             static class X11ExtendedDesktop {
                 final List<String> calls = new ArrayList<>();
@@ -129,6 +134,8 @@ public final class X11HostBindingTest {
                 }
                 void detach(Object owner) { calls.add("detach"); }
                 boolean ownsDensity(int display) { return owns; }
+                boolean spansMonitor;
+                boolean spans(Object owner) { return spansMonitor; }
             }
             static class HostedFamilyWindows {
                 interface Backend {
@@ -267,6 +274,12 @@ public final class X11HostBindingTest {
                 check(extension.calls.equals(List.of("attach 7 0x0")), "extension attach: " + extension.calls);
                 spanSurface.output.sized().sized(1920, 1080);
                 check(extension.calls.get(1).equals("attach 7 1920x1080"), "surface size not reported: " + extension.calls);
+                check(Boolean.FALSE.equals(spanSurface.output.capture), "a single-display viewer captured the pointer");
+                extension.spansMonitor = true; extension.changed.run();
+                check(Boolean.TRUE.equals(spanSurface.output.capture),
+                        "a monitor of an extended desktop left the pointer to Android's display crossing");
+                extension.spansMonitor = false; extension.changed.run();
+                check(Boolean.FALSE.equals(spanSurface.output.capture), "a viewer kept capture after its monitor ended");
                 extension.owns = false; extension.changed.run();
                 check(!spanning.densities.contains(spanned), "a secondary viewer kept the screen's density");
                 extension.owns = true; spanned.focusChanged(true);

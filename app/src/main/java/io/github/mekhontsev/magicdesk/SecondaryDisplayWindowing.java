@@ -27,6 +27,15 @@ final class SecondaryDisplayWindowing {
         Holder.SESSION.prepare(displayId, defaultMode(NativeDesktopController.refresh().mode()));
     }
 
+    /**
+     * A fullscreen default for a display one whole-display viewer shows, whatever the desktop
+     * shell: its STANDARD task would otherwise gain a caption strip on a freeform display.
+     */
+    static void prepareFullscreen(final int displayId) throws IOException {
+        if (displayId <= 0) return;
+        Holder.SESSION.prepare(displayId, 1);
+    }
+
     static int defaultMode(FrameworkDesktopShellApi.Mode mode) {
         return mode == FrameworkDesktopShellApi.Mode.NATIVE ? 5 : 1;
     }

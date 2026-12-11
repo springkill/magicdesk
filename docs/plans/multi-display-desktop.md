@@ -81,7 +81,7 @@ X 服务器改动在 `vendor/magicdesk-x11`（fork：`springkill/magicdesk-x11`�
 - 新的扩展桌面协调者：从 `DisplayArrangement` 得到两块屏的位置，归一化后为每块屏打开一个整屏
   `X11Activity`，并给各自的输出设置矩形；重连时重放。
 - 扩展模式下固定会话的密度与刷新率所有者，避免焦点在两块屏间切换时来回改 DPI。
-- 鼠标跨屏沿用 `PointerEdgeCrossing`，同一 X 会话的两个输出之间切换时 X 指针位置连续。
+- 扩展桌面的鼠标由 X 服务器接管：显示某个显示器的查看器持有 Android 指针捕获，相对移动在 X 根窗口内跨显示器，光标由 X 服务器画进画面；拖动窗口也能跨屏。其他布局仍用 `PointerEdgeCrossing`。
 
 ### 2.3 已知风险
 

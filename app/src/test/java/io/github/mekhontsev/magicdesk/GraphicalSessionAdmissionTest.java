@@ -13,7 +13,7 @@ public final class GraphicalSessionAdmissionTest {
                     boolean desktop() { return false; } int connectionMode() { return 0; }
                     int outputs() { return 1; }
                 }
-                static final String DESKTOP_OUTPUTS = "MAGICDESK_DESKTOP_OUTPUTS";
+                static class GuestGraphicalConnection { static final String DESKTOP_OUTPUTS = "MAGICDESK_DESKTOP_OUTPUTS"; }
                 static class WaylandExecution { WaylandExecution(Object... args) { } }
                 static class Session {
                     static int created; String directory;

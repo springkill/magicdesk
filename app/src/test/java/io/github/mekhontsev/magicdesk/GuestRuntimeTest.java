@@ -296,13 +296,13 @@ public class GuestRuntimeTest {
             builder.environment().put("DISPLAY", ":37");
             builder.environment().put("MAGICDESK_TOOLS", tools.toString());
             builder.environment().put("MAGICDESK_ANDROID_SHELL", "sh");
-            builder.environment().remove(WaylandSessions.DESKTOP_OUTPUTS);
-            if (outputs != null) builder.environment().put(WaylandSessions.DESKTOP_OUTPUTS, outputs);
+            builder.environment().remove(GuestGraphicalConnection.DESKTOP_OUTPUTS);
+            if (outputs != null) builder.environment().put(GuestGraphicalConnection.DESKTOP_OUTPUTS, outputs);
             String[] arguments = FixtureCommand.output(builder, 0, 5000).split("\n");
             var expected = new java.util.ArrayList<>(plan.launcherArguments().subList(1, plan.launcherArguments().size()));
             // Only a Wayland desktop opens several host windows; the guest session reads the count.
             if (protocol == GraphicalProtocol.WAYLAND)
-                expected.addAll(List.of("--env", WaylandSessions.DESKTOP_OUTPUTS + "=" + (outputs == null ? "1" : outputs)));
+                expected.addAll(List.of("--env", GuestGraphicalConnection.DESKTOP_OUTPUTS + "=" + (outputs == null ? "1" : outputs)));
             String source = protocol == GraphicalProtocol.X11 ? "/tmp/.X11-unix/X37" : GuestGraphicalConnection.WAYLAND_PATH;
             expected.addAll(List.of(protocol == GraphicalProtocol.X11 ? "--socket-resource-path" : "--socket-path", source, "opaque ' endpoint"));
             if (protocol == GraphicalProtocol.X11) expected.addAll(List.of("--socket-resource-abstract", source, "opaque ' endpoint"));

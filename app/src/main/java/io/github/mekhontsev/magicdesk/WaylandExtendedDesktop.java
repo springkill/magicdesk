@@ -15,7 +15,7 @@ import java.util.function.Consumer;
  * One whole Wayland desktop shown across several displays.
  *
  * <p>The guest's nested compositor opens one host window per display: its outputs, in order
- * ({@link WaylandSessions#DESKTOP_OUTPUTS}). Each display shows one of them in its own
+ * ({@link GuestGraphicalConnection#DESKTOP_OUTPUTS}). Each display shows one of them in its own
  * full-screen whole-desktop viewer, an ordinary {@link WaylandActivity}; the first display
  * shows the first output, which the compositor treats as primary. The compositor arranges
  * and scales its outputs itself; each viewer keeps its own Surface, input and lifetime.

@@ -6,6 +6,8 @@ import java.util.List;
 final class GuestGraphicalConnection {
     static final String WAYLAND_PATH = LinuxConnectionContract.WAYLAND_PATH;
     static final String HELPERS = "/tmp/magicdesk-helpers";
+    /** The guest environment variable that asks a whole desktop for several host windows. */
+    static final String DESKTOP_OUTPUTS = "MAGICDESK_DESKTOP_OUTPUTS";
 
     static String mountHelpers(String sourceWord) {
         return " --bind-ro-create " + sourceWord + " " + HELPERS;
@@ -52,7 +54,7 @@ final class GuestGraphicalConnection {
                 + " --env \"MAGICDESK_GUEST_FILES_TOKEN=$MAGICDESK_GUEST_FILES_TOKEN\"" : "";
         // A Wayland desktop shown across several displays asks for one host window per display.
         String outputs = protocol == GraphicalProtocol.WAYLAND
-                ? " --env \"" + WaylandSessions.DESKTOP_OUTPUTS + "=${" + WaylandSessions.DESKTOP_OUTPUTS + ":-1}\"" : "";
+                ? " --env \"" + DESKTOP_OUTPUTS + "=${" + DESKTOP_OUTPUTS + ":-1}\"" : "";
         String attachments = fileOptions + outputs
                 + (protocol == GraphicalProtocol.X11 ? " --socket-resource-path " : " --socket-path ") + source + " " + endpoint
                 + (protocol == GraphicalProtocol.X11 ? " --socket-resource-abstract " + source + " " + endpoint : "");

@@ -56,7 +56,7 @@ final class WaylandSessions {
         if (graphics.outputs() > 1) {
             if (command == null || command.isBlank()) throw new IllegalArgumentException("A Linux desktop command is required");
             // The guest's desktop session asks its nested compositor for one host window per output.
-            command = "export " + DESKTOP_OUTPUTS + "=" + graphics.outputs() + "\n" + command;
+            command = "export " + GuestGraphicalConnection.DESKTOP_OUTPUTS + "=" + graphics.outputs() + "\n" + command;
         }
         final String startup = command;
         Session session = new Session(context.getApplicationContext(), name.trim(), new WaylandExecution(context, backend, graphics.keyboardDirectory(),
@@ -71,9 +71,6 @@ final class WaylandSessions {
         }
         return session;
     }
-
-    /** The guest environment variable that asks a whole desktop for several host windows. */
-    static final String DESKTOP_OUTPUTS = "MAGICDESK_DESKTOP_OUTPUTS";
 
     static Session find(String id) { synchronized (SESSIONS) { return SESSIONS.get(id); } }
     static List<Session> list() { synchronized (SESSIONS) { return List.copyOf(SESSIONS.values()); } }

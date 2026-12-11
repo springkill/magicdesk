@@ -16,6 +16,8 @@ public final class WaylandFrameClockSourceTest {
     private static final Path SERVER =
             Path.of("src/main/java/io/github/mekhontsev/magicdesk/wayland/WaylandServer.java");
     private static final Path JNI = Path.of("src/main/cpp/wayland_jni.c");
+    private static final Path CLOCK = Path.of("src/main/cpp/wayland_clock.c");
+    private static final Path OUTPUTS = Path.of("src/main/cpp/wayland_server.c");
 
     @Test public void executorDoesNotUseTheJavaChoreographer() throws Exception {
         final String server = Files.readString(SERVER);
@@ -30,5 +32,15 @@ public final class WaylandFrameClockSourceTest {
         assertTrue(jni.contains("{\"onClockFrame\", \"(J)V\", &bridge->clock_frame}"));
         assertFalse(jni.contains("\"requestFrame\""));
         assertTrue(Files.readString(SERVER).contains("private void onClockFrame(long time)"));
+    }
+
+    /** Nested compositors such as KWin pace themselves by the output mode and presentation interval. */
+    @Test public void outputsRunAtTheDisplaysRefreshRate() throws Exception {
+        final String clock = Files.readString(CLOCK);
+        final String outputs = Files.readString(OUTPUTS);
+        assertFalse(outputs.contains("60000"));
+        assertFalse(clock.contains("16666667"));
+        assertTrue(clock.contains(".refresh = (int)(1000000000000ll / refresh)"));
+        assertTrue(Files.readString(SERVER).contains("nativeSetRefresh(handle, Math.round(display.getRefreshRate() * 1000))"));
     }
 }

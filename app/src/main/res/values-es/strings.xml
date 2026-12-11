@@ -1358,5 +1358,6 @@
     <string name="linux_install_stage_complete">Terminado</string>
     <string name="linux_install_no_result">El instalador terminó sin resultado (estado %1$d). Consulta los detalles a continuación.</string>
     <string name="section_tools">Herramientas</string>
+    <string name="control_section_applications">Aplicaciones</string>
     <string name="recent_apps_empty">Las apps recientes aparecerán aquí</string>
 </resources>

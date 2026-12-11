@@ -1348,5 +1348,6 @@
     <string name="linux_install_stage_complete">Fertig</string>
     <string name="linux_install_no_result">Das Installationsprogramm wurde ohne Ergebnis beendet (Status %1$d). Details siehe unten.</string>
     <string name="section_tools">Werkzeuge</string>
+    <string name="control_section_applications">Anwendungen</string>
     <string name="recent_apps_empty">Zuletzt verwendete Apps erscheinen hier</string>
 </resources>

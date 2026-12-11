@@ -1349,5 +1349,6 @@
     <string name="linux_install_stage_complete">Finished</string>
     <string name="linux_install_no_result">The installer ended without a result (status %1$d). Check the details below.</string>
     <string name="section_tools">Tools</string>
+    <string name="control_section_applications">Applications</string>
     <string name="recent_apps_empty">Recently used apps appear here</string>
 </resources>

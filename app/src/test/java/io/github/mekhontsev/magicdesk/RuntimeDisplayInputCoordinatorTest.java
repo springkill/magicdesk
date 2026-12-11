@@ -21,7 +21,7 @@ public final class RuntimeDisplayInputCoordinatorTest {
                 void completeSelection(boolean success,String reason){
                     check(mDestroyed,"callback before revocation");calls.add("observer");throw observerFailure;
                 }
-                void restoreShowImeOverride(){calls.add("ime");}
+                void closeImeOverride(){calls.add("ime");}
                 public static void verify(){
                     var f=new Fixture();
                     try{f.destroy();throw new AssertionError("ignored failure");}

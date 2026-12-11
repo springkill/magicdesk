@@ -12,8 +12,7 @@ import java.io.IOException;
 final class RuntimeDisplayInputCoordinator {
     private static final String TAG = "MagicDeskInputRuntime";
     private static final String SETTINGS = "/system/bin/settings";
-    private static final String SHOW_IME_WITH_HARD_KEYBOARD =
-            "show_ime_with_hard_keyboard";
+    private static final String IME_OVERRIDE_JOURNAL = "hard-keyboard-ime-override";
 
     private final Runnable mHardwareKeyboardChanged;
     private final Context mContext;
@@ -26,10 +25,22 @@ final class RuntimeDisplayInputCoordinator {
     private boolean mHasExternalMouse;
     private volatile int mInputDisplayId = Display.INVALID_DISPLAY;
     private final DisplayInputTarget mTarget = new DisplayInputTarget();
-    private boolean mShowImeOverrideActive;
+    // The override state last submitted to mImeWorker; null while unknown (a journal from a
+    // previous process may exist, or the last write failed), which the next update resolves.
+    private Boolean mImeOverrideActive;
+    // The user explicitly asked for the software keyboard while this input was routed.
+    private boolean mKeyboardRequested;
+    private final HardKeyboardImeOverride mImeOverride;
+    // Settings writes are shell round trips; they never run on the main thread.
+    private final java.util.concurrent.ExecutorService mImeWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                final Thread thread = new Thread(runnable, "MagicDeskImeOverride");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final Handler mHandler;
     private boolean mLastReportedPointerReady;
     private boolean mPointerReleaseExpected;
-    private String mPreviousShowImeWithHardKeyboard;
     private boolean mDestroyed;
     private TaskRepository.ActionCallback mSelectionCompletion;
 
@@ -40,6 +51,18 @@ final class RuntimeDisplayInputCoordinator {
             final Runnable hardwareKeyboardChanged) {
         mRequests = requests;
         mContext = context;
+        mHandler = handler;
+        mImeOverride = new HardKeyboardImeOverride(new HardKeyboardImeOverride.Settings() {
+            @Override public String get() throws IOException {
+                return ShellAccess.run(SETTINGS + " get secure " + HardKeyboardImeOverride.NAME).trim();
+            }
+            @Override public void put(final String value) throws IOException {
+                ShellAccess.run(SETTINGS + " put secure " + HardKeyboardImeOverride.NAME + " " + value);
+            }
+            @Override public void delete() throws IOException {
+                ShellAccess.run(SETTINGS + " delete secure " + HardKeyboardImeOverride.NAME);
+            }
+        }, new FileJournal(new java.io.File(context.getFilesDir(), IME_OVERRIDE_JOURNAL)));
         mHardwareKeyboardChanged = hardwareKeyboardChanged;
         mInputDevices = new RuntimeInputCoordinator(
                 context, handler, this::handleInputStateChanged);
@@ -84,7 +107,7 @@ final class RuntimeDisplayInputCoordinator {
         if (mDestroyed) return;
         mDestroyed = true;
         ResourceCleanup.run(mRequests::invalidate, () -> completeSelection(false, "input runtime is closed"),
-                mEdgeCrossing::stop, mInputDevices::stop, mInputSession::destroy, this::restoreShowImeOverride);
+                mEdgeCrossing::stop, mInputDevices::stop, mInputSession::destroy, this::closeImeOverride);
     }
 
     boolean hasHardwareKeyboard() {
@@ -193,8 +216,19 @@ final class RuntimeDisplayInputCoordinator {
 
     int requestedDisplay() { return mInputDisplayId; }
     int readyDisplay() { return mInputSession.readyDisplay(); }
+    /**
+     * An explicit request also allows the software keyboard beside a hardware keyboard for the
+     * rest of this routed input; focusing a text field alone does not.
+     */
     void showKeyboard(int displayId, TaskRepository.ActionCallback completion) {
-        mInputSession.showKeyboard(displayId, completion);
+        if (mDestroyed) {
+            notifySelection(completion, false, "input runtime is closed");
+            return;
+        }
+        mKeyboardRequested = true;
+        updateShowImeOverride();
+        // The IME request follows the queued settings write.
+        mImeWorker.execute(() -> mHandler.post(() -> mInputSession.showKeyboard(displayId, completion)));
     }
     boolean transitioning() { return mInputSession.transitioning(); }
     String error() { return mInputSession.error(); }
@@ -399,66 +433,69 @@ final class RuntimeDisplayInputCoordinator {
     }
 
     private void updateShowImeOverride() {
-        final boolean shouldBeActive = controlsExternalDisplay()
-                && ShellAccess.isReady();
-        if (shouldBeActive == mShowImeOverrideActive) {
-            return;
-        }
-        if (!shouldBeActive) {
-            restoreShowImeOverride();
-            return;
-        }
-        try {
-            final String previous = ShellAccess.run(
-                    SETTINGS + " get secure "
-                            + SHOW_IME_WITH_HARD_KEYBOARD).trim();
-            ShellAccess.run(
-                    SETTINGS + " put secure "
-                            + SHOW_IME_WITH_HARD_KEYBOARD + " 1");
-            mPreviousShowImeWithHardKeyboard =
-                    "0".equals(previous) || "1".equals(previous)
-                            ? previous : null;
-            mShowImeOverrideActive = true;
-            Log.i(TAG,
-                    "software keyboard enabled for external display");
-        } catch (IOException error) {
-            Log.w(TAG,
-                    "could not enable phone keyboard policy", error);
-            CompatibilityDiagnostics.record(
-                    "INPUT-IME-001",
-                    "Could not enable the on-screen keyboard with hardware input",
-                    error.getMessage(),
-                    error);
-        }
+        if (mDestroyed) return;
+        if (mInputDisplayId < 0) mKeyboardRequested = false;
+        // Without the shell nothing can be written; a journal stays for a later recovery.
+        if (!ShellAccess.isReady()) return;
+        final boolean active = controlsExternalDisplay() && mKeyboardRequested;
+        if (mImeOverrideActive != null && mImeOverrideActive == active) return;
+        mImeOverrideActive = active;
+        mImeWorker.execute(() -> {
+            try {
+                if (active) {
+                    mImeOverride.enable();
+                    Log.i(TAG, "software keyboard allowed beside the hardware keyboard");
+                } else if (mImeOverride.restore()) {
+                    Log.i(TAG, "software keyboard policy restored");
+                }
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "could not change the software keyboard policy", error);
+                CompatibilityDiagnostics.record(active ? "INPUT-IME-001" : "INPUT-IME-002",
+                        active ? "Could not enable the on-screen keyboard with hardware input"
+                                : "Could not restore the on-screen keyboard policy",
+                        ShellAccess.usefulMessage(error), error);
+                mHandler.post(() -> {
+                    if (mImeOverrideActive != null && mImeOverrideActive == active) mImeOverrideActive = null;
+                });
+            }
+        });
     }
 
-    private void restoreShowImeOverride() {
-        if (!mShowImeOverrideActive) {
-            return;
-        }
-        try {
-            final String command =
-                    mPreviousShowImeWithHardKeyboard == null
-                            ? SETTINGS + " delete secure "
-                                    + SHOW_IME_WITH_HARD_KEYBOARD
-                            : SETTINGS + " put secure "
-                                    + SHOW_IME_WITH_HARD_KEYBOARD + " "
-                                    + mPreviousShowImeWithHardKeyboard;
-            ShellAccess.run(command);
-            mShowImeOverrideActive = false;
-            mPreviousShowImeWithHardKeyboard = null;
-            Log.i(TAG, "software keyboard policy restored");
-        } catch (IOException error) {
-            Log.w(TAG,
-                    "could not restore phone keyboard policy", error);
-            CompatibilityDiagnostics.record(
-                    "INPUT-IME-002",
-                    "Could not restore the on-screen keyboard policy",
-                    error.getMessage(),
-                    error);
-        }
+    private void closeImeOverride() {
+        mImeWorker.execute(() -> {
+            try {
+                if (mImeOverride.restore()) Log.i(TAG, "software keyboard policy restored");
+            } catch (IOException | RuntimeException error) {
+                // The journal keeps the user's value for the next runtime's recovery.
+                Log.w(TAG, "could not restore the software keyboard policy", error);
+            }
+        });
+        mImeWorker.shutdown();
     }
 
+    /** One small file holding the user's value while the override is active. */
+    private static final class FileJournal implements HardKeyboardImeOverride.Journal {
+        private final java.io.File mFile;
+
+        FileJournal(final java.io.File file) { mFile = file; }
+
+        @Override public String read() throws IOException {
+            if (!mFile.exists()) return null;
+            return new String(java.nio.file.Files.readAllBytes(mFile.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8).trim();
+        }
+
+        @Override public void write(final String previous) throws IOException {
+            final java.io.File temporary = new java.io.File(mFile.getPath() + ".tmp");
+            java.nio.file.Files.write(temporary.toPath(), previous.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            java.nio.file.Files.move(temporary.toPath(), mFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        }
+
+        @Override public void clear() throws IOException {
+            java.nio.file.Files.deleteIfExists(mFile.toPath());
+        }
+    }
 
     private void logInputState() {
         mInputDevices.logState(TAG);

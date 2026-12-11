@@ -11,6 +11,7 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
 
 /** Android input, IME and Surface lifetime, independent of the guest display protocol. */
 final class HostedSurfaceView extends SurfaceView implements SurfaceHolder.Callback2 {
@@ -377,16 +378,18 @@ final class HostedSurfaceView extends SurfaceView implements SurfaceHolder.Callb
 
     void textInputChanged() {
         boolean retained = textConnection != null && textConnection.observeGuest();
-        android.view.inputmethod.InputMethodManager manager = getContext().getSystemService(
-                android.view.inputmethod.InputMethodManager.class);
+        InputMethodManager manager = getContext().getSystemService(InputMethodManager.class);
         if (manager != null && hasWindowFocus()) {
             if (retained && textConnection.sameEditor()) {
                 textConnection.update(manager, this);
                 return;
             }
             manager.restartInput(this);
-            if (onCheckIsTextEditor()) manager.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-            else manager.hideSoftInputFromWindow(getWindowToken(), 0);
+            if (!onCheckIsTextEditor()) manager.hideSoftInputFromWindow(getWindowToken(), 0);
+            // A physical keyboard on another display leaves this display without keys; keep the IME explicit.
+            else if (!PhysicalKeyboardSoftInput.connected()) {
+                manager.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT);
+            }
         }
     }
 

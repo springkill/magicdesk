@@ -3,6 +3,7 @@ package io.github.mekhontsev.magicdesk;
 import android.app.Activity;
 import android.content.res.Configuration;
 import android.hardware.display.DisplayManager;
+import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -33,6 +34,13 @@ abstract class HostedViewerActivity extends Activity {
         }
     };
 
+    private InputManager inputs;
+    private final InputManager.InputDeviceListener keyboardListener = new InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int deviceId) { applySoftInputState(); }
+        @Override public void onInputDeviceRemoved(int deviceId) { applySoftInputState(); }
+        @Override public void onInputDeviceChanged(int deviceId) { applySoftInputState(); }
+    };
+
     public abstract boolean wholeDesktopViewer();
 
     /** Ends this viewer without closing its client or session. */
@@ -43,10 +51,14 @@ abstract class HostedViewerActivity extends Activity {
         displays = getSystemService(DisplayManager.class);
         if (displays != null) displays.registerDisplayListener(outputListener, new Handler(Looper.getMainLooper()));
         trackOutput();
+        inputs = getSystemService(InputManager.class);
+        if (inputs != null) inputs.registerInputDeviceListener(keyboardListener, new Handler(Looper.getMainLooper()));
+        applySoftInputState();
     }
 
     @Override protected void onDestroy() {
         if (displays != null) displays.unregisterDisplayListener(outputListener);
+        if (inputs != null) inputs.unregisterInputDeviceListener(keyboardListener);
         super.onDestroy();
     }
 
@@ -59,6 +71,13 @@ abstract class HostedViewerActivity extends Activity {
         if (display == null || display.getDisplayId() == output) return;
         if (output != Display.INVALID_DISPLAY && displays != null && displays.getDisplay(output) == null) return;
         output = display.getDisplayId();
+    }
+
+    /** Focus does not show the IME beside a physical keyboard; an explicit request still does. */
+    private void applySoftInputState() {
+        int current = getWindow().getAttributes().softInputMode;
+        int next = PhysicalKeyboardSoftInput.softInputMode(current, PhysicalKeyboardSoftInput.connected());
+        if (next != current) getWindow().setSoftInputMode(next);
     }
 
     final void installViewerInsets(View root) {

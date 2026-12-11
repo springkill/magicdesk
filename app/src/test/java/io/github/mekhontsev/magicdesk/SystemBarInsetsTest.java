@@ -36,7 +36,7 @@ public final class SystemBarInsetsTest {
                 static class Activity {
                     Intent intent=new Intent(); boolean multi=true, finishing, destroyed;
                     Window w=new Window(); Display display=new Display();
-                    DisplayManager manager=new DisplayManager();
+                    DisplayManager manager=new DisplayManager(); InputManager input=new InputManager();
                     Window getWindow() { return w; } Display getDisplay() { return display; }
                     public void onConfigurationChanged(Configuration c) {}
                     protected void onCreate(Bundle state) {}
@@ -45,8 +45,24 @@ public final class SystemBarInsetsTest {
                     boolean isInMultiWindowMode() { return multi; }
                     boolean isFinishing() { return finishing; }
                     boolean isDestroyed() { return destroyed; }
-                    <T> T getSystemService(Class<T> type) { return type.cast(manager); }
+                    <T> T getSystemService(Class<T> type) {
+                        return type.cast(type == InputManager.class ? (Object) input : manager);
+                    }
                 }
+                static class InputManager {
+                    interface InputDeviceListener {
+                        void onInputDeviceAdded(int id); void onInputDeviceRemoved(int id); void onInputDeviceChanged(int id);
+                    }
+                    InputDeviceListener listener;
+                    void registerInputDeviceListener(InputDeviceListener l, Handler h) { listener=l; }
+                    void unregisterInputDeviceListener(InputDeviceListener l) { if (listener==l) listener=null; }
+                }
+                static class PhysicalKeyboardSoftInput {
+                    static boolean keyboard;
+                    static boolean connected() { return keyboard; }
+                    static int softInputMode(int current, boolean keyboard) { return (current & ~0x0f) | (keyboard ? 3 : 0); }
+                }
+                static class WindowManager { static class LayoutParams { int softInputMode = 0x10; } }
                 static class Bundle {}
                 static class Looper { static Looper getMainLooper() { return new Looper(); } }
                 static class Handler { Handler(Looper looper) {} }
@@ -103,6 +119,9 @@ public final class SystemBarInsetsTest {
                 static class Window {
                     View decor=new View(); WindowInsetsController controller=new WindowInsetsController();
                     boolean fits=true; void setDecorFitsSystemWindows(boolean value){fits=value;}
+                    WindowManager.LayoutParams attributes=new WindowManager.LayoutParams();
+                    WindowManager.LayoutParams getAttributes(){return attributes;}
+                    void setSoftInputMode(int mode){attributes.softInputMode=mode;}
                     View getDecorView(){return decor;} WindowInsetsController getInsetsController(){return controller;}
                 }
                 """ + "static " + RuntimeSourceFixture.nestedClass("HostedViewerActivity", "HostedViewerActivity")
@@ -177,8 +196,17 @@ public final class SystemBarInsetsTest {
                     check(external.detached==1, "an evacuated whole desktop stayed on the phone");
                     removal.onDisplayRemoved(2);
                     check(external.detached==1, "a removal detached twice");
+                    check(external.w.attributes.softInputMode==0x10, "a touch-only viewer hid the IME on focus");
+                    PhysicalKeyboardSoftInput.keyboard=true;
+                    external.input.listener.onInputDeviceAdded(7);
+                    check(external.w.attributes.softInputMode==0x13,
+                            "a connected Bluetooth keyboard still let focus show the IME");
+                    PhysicalKeyboardSoftInput.keyboard=false;
+                    external.input.listener.onInputDeviceRemoved(7);
+                    check(external.w.attributes.softInputMode==0x10, "removing the keyboard kept the IME hidden");
                     external.onDestroy();
                     check(external.manager.listener==null, "display listener leaked");
+                    check(external.input.listener==null, "keyboard listener leaked");
 
                     Viewer moved=new Viewer(); moved.display.id=2; moved.onCreate(null);
                     moved.display.id=1; moved.onConfigurationChanged(new Configuration());

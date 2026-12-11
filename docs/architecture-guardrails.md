@@ -164,6 +164,15 @@ text. Keyboard placement remains governed by `keyboardOnAppDisplay`. This path
 requires shared display input, not a Desktop session, and a successful request
 does not guarantee that an application without an editor will show a keyboard.
 
+Routed input associates a physical keyboard with one display, so every other
+display reports no keys and Android would show the IME automatically when a
+hosted X11 or Wayland editor gains focus there. While an external alphabetic
+keyboard is connected, `PhysicalKeyboardSoftInput` gives hosted viewer windows
+the always-hidden soft-input state (keeping their resize adjustment), and
+guest text-input changes do not request the IME implicitly. The device
+inventory decides this, not a display's configuration; an explicit keyboard
+request still shows the IME.
+
 Start initially focuses its search for hardware input without requesting the
 software keyboard. Clicking the search field enables and explicitly requests
 the IME. Other applications use their own editor's native show/hide behavior.
@@ -204,11 +213,16 @@ isolation. No Back key, focus pulse, visibility polling, or IME-policy change is
 used. An unavailable API or denied request is logged without changing the
 workspace or adding a startup prerequisite.
 
-While an external input display is selected, the runtime temporarily enables Android's
-`show_ime_with_hard_keyboard` setting so the user can explicitly open the
-software keyboard even when a physical keyboard is connected. It remembers the
-previous value and restores it when external input is released; no persistent
-keyboard preference is imposed during setup.
+After an explicit keyboard request while an external input display is selected,
+the runtime temporarily enables Android's `show_ime_with_hard_keyboard` setting,
+so the requested software keyboard opens even when a physical keyboard is
+connected. Routing input alone does not enable it, so focusing a text field
+beside a physical keyboard does not open the software keyboard. The override
+lasts until input is released and is inactive while the built-in display has
+input. `HardKeyboardImeOverride` journals the user's value in app storage before
+the first write and restores it from the journal, including after the process was
+killed with the override active; settings writes run off the main thread. No
+persistent keyboard preference is imposed during setup.
 
 ## Keep vendor input APIs behind a capability boundary
 

@@ -251,11 +251,11 @@ Open [MagicDesk Console](#open-the-android-shell-console), select **User** or
 **Shell**, then run:
 
 ```sh
-curl -fL --proto '=https' -o ~/shrootkit https://github.com/mekhontsev/shrootkit/releases/latest/download/shrootkit &&
+curl -fL --proto '=https' -o ~/shrootkit https://github.com/springkill/shrootkit/releases/latest/download/shrootkit &&
     sh ~/shrootkit
 ```
 
-This downloads the [latest ShrootKit release](https://github.com/mekhontsev/shrootkit/releases/latest)
+This downloads the [latest ShrootKit release](https://github.com/springkill/shrootkit/releases/latest)
 without changing installed Linux environments. User uses MagicDesk's private app data directory as `~`.
 Shell UID 2000 uses `/data/local/tmp/magicdesk/`; Shell with UID 0 uses
 `/data/local/tmp/magicdesk/root`. Linux installations live in `~/linux`.

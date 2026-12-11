@@ -31,12 +31,12 @@ labels them accordingly; MagicDesk does not silently switch identity.
 
 ## Linux installer
 
-Run the [latest ShrootKit release](https://github.com/mekhontsev/shrootkit/releases/latest) in the selected
+Run the [latest ShrootKit release](https://github.com/springkill/shrootkit/releases/latest) in the selected
 **MagicDesk Console**, outside Linux. With standalone Shroot, run the same commands
 in the Termux or ARM64 Linux host shell:
 
 ```sh
-curl -fL --proto '=https' -o ~/shrootkit https://github.com/mekhontsev/shrootkit/releases/latest/download/shrootkit &&
+curl -fL --proto '=https' -o ~/shrootkit https://github.com/springkill/shrootkit/releases/latest/download/shrootkit &&
     sh ~/shrootkit
 ```
 

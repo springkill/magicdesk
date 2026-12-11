@@ -6,4 +6,4 @@
 	url = https://github.com/mekhontsev/shroot.git
 [submodule "vendor/shrootkit"]
 	path = vendor/shrootkit
-	url = https://github.com/mekhontsev/shrootkit.git
+	url = https://github.com/springkill/shrootkit.git

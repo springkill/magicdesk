@@ -14,7 +14,7 @@ import java.util.List;
  */
 final class LinuxInstallCatalog {
     static final String RELEASE_URL =
-            "https://github.com/mekhontsev/shrootkit/releases/latest/download/shrootkit";
+            "https://github.com/springkill/shrootkit/releases/latest/download/shrootkit";
     static final int FORMAT = 1;
     private static final int LISTING_LIMIT_BYTES = 256 * 1024;
 

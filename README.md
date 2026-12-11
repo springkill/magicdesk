@@ -224,11 +224,11 @@ console, outside the guest. No MagicDesk Desktop session is needed; see
 [opening the Android shell console](docs/getting-started.md#open-the-android-shell-console)
 for access setup and other terminal types.
 
-[ShrootKit](https://github.com/mekhontsev/shrootkit) publishes the Linux recipes
+[ShrootKit](https://github.com/springkill/shrootkit) publishes the Linux recipes
 independently of the APK. Download the installer before running it so it can read your answers:
 
 ```sh
-curl -fL --proto '=https' -o ~/shrootkit https://github.com/mekhontsev/shrootkit/releases/latest/download/shrootkit &&
+curl -fL --proto '=https' -o ~/shrootkit https://github.com/springkill/shrootkit/releases/latest/download/shrootkit &&
     sh ~/shrootkit
 ```
 

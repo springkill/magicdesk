@@ -59,7 +59,7 @@ development cycle after release publication, not as a prerequisite to it.
 Urgent fixes may start on `main`, but must be merged back into `develop`.
 Preserve common ancestry between permanent branches: do not squash their merges,
 rewrite published history, or move numbered release tags. The Linux installer is
-released by [ShrootKit](https://github.com/mekhontsev/shrootkit); the Android
+released by [ShrootKit](https://github.com/springkill/shrootkit); the Android
 integration matrix uses the revision pinned at `vendor/shrootkit`, not the moving
 `latest` download.
 

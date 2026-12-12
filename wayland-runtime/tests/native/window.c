@@ -36,6 +36,8 @@ static bool interaction, touch_interaction;
 static bool dma_client;
 static bool dma_cursor;
 static bool pointer_lock_test;
+// A nested compositor presents through a subsurface but constrains its toplevel surface.
+static bool nested_pointer_lock;
 static bool single_pixel;
 static bool idle_feedback, idle_feedback_family;
 static bool pacing;
@@ -62,6 +64,9 @@ struct Client {
     struct zwp_linux_dmabuf_v1 *dma;
     struct xdg_wm_base *shell;
     struct wl_surface *surface;
+    struct wl_subcompositor *subcompositor;
+    struct wl_surface *layer;
+    struct wl_subsurface *layer_subsurface;
     struct xdg_surface *xdg_surface;
     struct xdg_toplevel *toplevel;
     struct wl_seat *seat;
@@ -225,12 +230,12 @@ static void pointer_enter(void *data, struct wl_pointer *pointer, uint32_t seria
         struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
     (void)pointer; (void)serial;
     struct Client *client = data;
-    assert(surface == client->surface);
+    assert(surface == (nested_pointer_lock ? client->layer : client->surface));
     if (pointer_lock_test && !client->lock) {
         assert(client->constraints && client->relative_manager);
         client->relative = zwp_relative_pointer_manager_v1_get_relative_pointer(client->relative_manager, pointer);
         zwp_relative_pointer_v1_add_listener(client->relative, &relative_listener, client);
-        client->lock = zwp_pointer_constraints_v1_lock_pointer(client->constraints, surface, pointer,
+        client->lock = zwp_pointer_constraints_v1_lock_pointer(client->constraints, client->surface, pointer,
             NULL, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
         zwp_locked_pointer_v1_add_listener(client->lock, &lock_listener, client);
     }
@@ -429,6 +434,8 @@ static void global(void *data, struct wl_registry *registry, uint32_t name,
     }
     if (!strcmp(interface, "wl_compositor"))
         client->compositor = wl_registry_bind(registry, name, &wl_compositor_interface, 4);
+    else if (nested_pointer_lock && !strcmp(interface, "wl_subcompositor"))
+        client->subcompositor = wl_registry_bind(registry, name, &wl_subcompositor_interface, 1);
     else if (!strcmp(interface, "wl_shm"))
         client->shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
     else if (!strcmp(interface, "wp_presentation")) {
@@ -574,6 +581,15 @@ static void animate(struct Client *client) {
 static void configure(void *data, struct xdg_surface *surface, uint32_t serial) {
     struct Client *client = data;
     xdg_surface_ack_configure(surface, serial);
+    if (client->layer && !client->layer_subsurface) {
+        // The synchronized layer covers the pointer's entry point and appears with this commit.
+        client->layer_subsurface = wl_subcompositor_get_subsurface(client->subcompositor, client->layer, client->surface);
+        struct wl_buffer *layer_buffer = client_buffer(client);
+        wl_buffer_add_listener(layer_buffer, &buffer_listener, NULL);
+        wl_surface_attach(client->layer, layer_buffer, 0, 0);
+        wl_surface_damage_buffer(client->layer, 0, 0, client->width, client->height);
+        wl_surface_commit(client->layer);
+    }
     struct wl_buffer *buffer = client_buffer(client);
     wl_buffer_add_listener(buffer, &buffer_listener, NULL);
     wl_surface_attach(client->surface, buffer, 0, 0);
@@ -646,6 +662,10 @@ static void run_client(const char *socket) {
         zwp_text_input_v3_add_listener(client.text, &text_listener, &client);
     }
     client.surface = wl_compositor_create_surface(client.compositor);
+    if (nested_pointer_lock) {
+        assert(client.subcompositor);
+        client.layer = wl_compositor_create_surface(client.compositor);
+    }
     client.xdg_surface = xdg_wm_base_get_xdg_surface(client.shell, client.surface);
     xdg_surface_add_listener(client.xdg_surface, &surface_listener, &client);
     client.toplevel = xdg_surface_get_toplevel(client.xdg_surface);
@@ -666,6 +686,9 @@ static void run_client(const char *socket) {
     if (client.text_manager) zwp_text_input_manager_v3_destroy(client.text_manager);
     xdg_toplevel_destroy(client.toplevel);
     xdg_surface_destroy(client.xdg_surface);
+    if (client.layer_subsurface) wl_subsurface_destroy(client.layer_subsurface);
+    if (client.layer) wl_surface_destroy(client.layer);
+    if (client.subcompositor) wl_subcompositor_destroy(client.subcompositor);
     wl_surface_destroy(client.surface);
     wl_pointer_destroy(client.pointer);
     wl_keyboard_destroy(client.keyboard);
@@ -827,7 +850,8 @@ int main(int argc, char **argv) {
     single_pixel = argc == 2 && !strcmp(argv[1], "--single-pixel");
     idle_feedback_family = argc == 2 && !strcmp(argv[1], "--idle-feedback-family");
     idle_feedback = idle_feedback_family || (argc == 2 && !strcmp(argv[1], "--idle-feedback"));
-    pointer_lock_test = argc == 2 && !strcmp(argv[1], "--pointer-lock");
+    nested_pointer_lock = argc == 2 && !strcmp(argv[1], "--nested-pointer-lock");
+    pointer_lock_test = nested_pointer_lock || (argc == 2 && !strcmp(argv[1], "--pointer-lock"));
     minimum_client_size = argc == 2 && !strcmp(argv[1], "--minimum-size");
     bounded_client_size = argc == 2 && !strcmp(argv[1], "--bounded-size");
     int offered_height = bounded_client_size ? 20 : minimum_client_size ? 120 : 60;

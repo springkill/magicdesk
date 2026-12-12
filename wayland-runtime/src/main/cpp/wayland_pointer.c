@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include <wlr/types/wlr_pointer_constraints_v1.h>
+#include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_seat.h>
 
@@ -57,21 +58,44 @@ static void region_changed(struct wl_listener *listener, void *data) {
     mdw_pointer_refresh(pointer->server);
 }
 
+/* The constraint on the pointer's surface or the surface it is a subsurface of: a nested
+ * compositor locks its output surface but presents through subsurfaces under the pointer.
+ * The point is converted into the constrained surface's coordinates. */
+static struct wlr_pointer_constraint_v1 *surface_constraint(struct MdwPointer *pointer, struct wlr_seat *seat,
+        struct wlr_surface *surface, double *x, double *y) {
+    double sx = *x, sy = *y;
+    while (surface) {
+        struct wlr_pointer_constraint_v1 *constraint =
+            wlr_pointer_constraints_v1_constraint_for_surface(pointer->constraints, surface, seat);
+        if (constraint) {
+            *x = sx; *y = sy;
+            return constraint;
+        }
+        struct wlr_subsurface *subsurface = wlr_subsurface_try_from_wlr_surface(surface);
+        if (!subsurface) return NULL;
+        sx += subsurface->current.x;
+        sy += subsurface->current.y;
+        surface = subsurface->parent;
+    }
+    return NULL;
+}
+
 void mdw_pointer_refresh(MdwServer *server) {
     struct MdwPointer *pointer = server->pointer;
     if (!pointer) return;
     struct wlr_seat_pointer_state *seat = &server->seat->pointer_state;
     MdwOutput *owner = server->pointer_owner;
+    double x = seat->sx, y = seat->sy;
     struct wlr_pointer_constraint_v1 *constraint = owner && owner == server->keyboard_owner && seat->focused_surface
-        ? wlr_pointer_constraints_v1_constraint_for_surface(pointer->constraints, seat->focused_surface, server->seat) : NULL;
+        ? surface_constraint(pointer, server->seat, seat->focused_surface, &x, &y) : NULL;
     // Android capture supplies relative motion and hides its cursor. Confinement
     // needs a separate visible-cursor policy; leave those requests unactivated.
     if (constraint && constraint->type != WLR_POINTER_CONSTRAINT_V1_LOCKED) constraint = NULL;
     if (pointer->constraint != constraint || (constraint && pointer->owner != owner)) {
         clear(pointer, true);
         // Re-query after a previous one-shot constraint may have been destroyed.
-        constraint = constraint ? wlr_pointer_constraints_v1_constraint_for_surface(
-            pointer->constraints, seat->focused_surface, server->seat) : NULL;
+        x = seat->sx; y = seat->sy;
+        constraint = constraint ? surface_constraint(pointer, server->seat, seat->focused_surface, &x, &y) : NULL;
         if (constraint) {
             pointer->constraint = constraint;
             pointer->owner = owner;
@@ -80,7 +104,7 @@ void mdw_pointer_refresh(MdwServer *server) {
         }
     }
     if (!constraint || pointer->active || pointer->declined || pointer->serial || !server->events.pointer_capture) return;
-    if (!pixman_region32_contains_point(&constraint->region, (int)floor(seat->sx), (int)floor(seat->sy), NULL)) return;
+    if (!pixman_region32_contains_point(&constraint->region, (int)floor(x), (int)floor(y), NULL)) return;
     pointer->serial = ++pointer->next_serial;
     publish(pointer, pointer->serial);
 }

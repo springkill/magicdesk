@@ -249,8 +249,9 @@ window to apply the change. Applications decide how to display text selection
 handles. Stylus input and Android drag-and-drop use the pointer route.
 
 Relative-pointer events and pointer-constraints locks use wlroots' protocol
-implementations. `wayland_pointer` owns the focused surface's request and its
-lifetime; `HostedPointerCapture` owns the Android capture lease. A request is
+implementations. `wayland_pointer` owns the request on the focused surface, or
+on the surface it is a subsurface of, and its lifetime: nested compositors lock
+their output surface but present through subsurfaces under the pointer; `HostedPointerCapture` owns the Android capture lease. A request is
 activated only after Android confirms capture for that exact output/request.
 Relative movement retains batched samples and viewport scale without clamping
 at the screen edges, and terminates each pointer packet with `wl_pointer.frame`.
@@ -268,7 +269,8 @@ Xwayland games, and releases only the automatically acquired grab when that
 client unlocks. Right Ctrl remains a manual override, not a prerequisite for
 games. Persistent parent constraints allow capture to resume after the Android
 viewer regains focus. The native `wayland-pointer-lock` fixture covers
-acknowledgement, stale requests, persistent/one-shot locks and teardown; shared
+acknowledgement, stale requests, persistent/one-shot locks and teardown;
+`wayland-nested-pointer-lock` covers a lock on a parent of the entered subsurface; shared
 host tests cover capture eligibility and mouse/touchpad event conversion.
 
 `HostedSurfaceView` owns Android input and IME lifecycle. The Wayland adapter

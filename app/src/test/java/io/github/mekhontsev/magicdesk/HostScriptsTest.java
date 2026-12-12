@@ -69,14 +69,14 @@ public final class HostScriptsTest {
     }
 
     @Test
-    public void nextVersionRejectsMainWithoutWriting() throws Exception {
+    public void nextVersionRejectsAWorkBranchWithoutWriting() throws Exception {
         final Path project = versionProject();
-        git(project, "symbolic-ref", "HEAD", "refs/heads/main");
+        git(project, "symbolic-ref", "HEAD", "refs/heads/feature/topic");
         final Path properties = project.resolve("gradle.properties");
         final String original = Files.readString(properties);
         final var result = nextVersion(project, "194");
         assertEquals(result.output, 1, result.exitCode);
-        assertTrue(result.output.contains("on develop, not main"));
+        assertTrue(result.output.contains("on main, not feature/topic"));
         assertEquals(original, Files.readString(properties));
     }
 
@@ -231,7 +231,7 @@ public final class HostScriptsTest {
         Files.writeString(project.resolve("gradle.properties"),
                 "# retained\nmagicDeskVersionName=1.9.3\n"
                         + "magicDeskVersionCode=193\nandroid.useAndroidX=true\n");
-        git(project, "init", "--quiet", "--initial-branch=develop");
+        git(project, "init", "--quiet", "--initial-branch=main");
         return project;
     }
 

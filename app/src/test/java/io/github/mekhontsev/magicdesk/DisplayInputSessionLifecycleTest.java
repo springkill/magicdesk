@@ -320,9 +320,12 @@ public final class DisplayInputSessionLifecycleTest {
                         check(f.isRoutingReady(40) && f.mError.isEmpty(), "a held placement aborted input");
                         check(f.mKeyboardError.contains("keeps the screen keyboard on this display"),
                                 "the held placement is not visible: " + f.mKeyboardError);
+                        check(f.mKeyboardHold == KeyboardPlacementHold.ON_DISPLAY,
+                                "the panel cannot localize the hold: " + f.mKeyboardHold);
                         f.retarget(0, false, () -> {});
                         f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
-                        check(f.mKeyboardError.isEmpty(), "the built-in display kept the held placement");
+                        check(f.mKeyboardError.isEmpty() && f.mKeyboardHold == KeyboardPlacementHold.NONE,
+                                "the built-in display kept the held placement");
                         f.stop(ignored -> {});
                         f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
                     }
@@ -408,6 +411,8 @@ public final class DisplayInputSessionLifecycleTest {
                 boolean mDestroyed, mDesktopShortcuts, mTransitioning, mRetargeted;
                 volatile boolean mKeyboardOnAppDisplay, mPointerHelper;
                 String mError = "", mKeyboardError = "", mKeyboardFailureReported = "";
+                enum KeyboardPlacementHold { NONE, ON_PHONE, ON_DISPLAY }
+                volatile KeyboardPlacementHold mKeyboardHold = KeyboardPlacementHold.NONE;
                 ShellInputRoutingHandle mRouting;
                 static class Mouse {
                     volatile boolean active;

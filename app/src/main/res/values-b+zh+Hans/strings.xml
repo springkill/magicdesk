@@ -797,6 +797,8 @@
     <string name="settings_open_touchpad_automatically">自动打开触控板</string>
     <string name="settings_keyboard_on_app_display">在应用所在显示器上显示键盘</string>
     <string name="keyboard_placement_failed">无法设置屏幕键盘位置；输入路由仍然有效。%1$s</string>
+    <string name="keyboard_placement_held_on_phone">Android 在手机上显示此显示器的屏幕键盘，输入路由仍然有效。</string>
+    <string name="keyboard_placement_held_on_display">Android 将屏幕键盘保留在此显示器上，输入路由仍然有效。</string>
     <string name="touchpad_release_cursor">释放光标</string>
     <string name="touchpad_release_cursor_hint">如果游戏捕获了鼠标，请轻点光标图标。触控板仍可控制外接显示屏。</string>
     <string name="touchpad_release_cursor_failed">无法将焦点切换到手机触控板</string>

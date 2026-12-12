@@ -344,6 +344,12 @@ public final class MagicDeskRuntime {
         return backend == null ? "" : backend.inputKeyboardPlacementError();
     }
 
+    static DisplayInputSession.KeyboardPlacementHold inputKeyboardPlacementHold() {
+        final MagicDeskRuntimeBackend backend = backend();
+        return backend == null
+                ? DisplayInputSession.KeyboardPlacementHold.NONE : backend.inputKeyboardPlacementHold();
+    }
+
     static long inputSelectionVersion() {
         final MagicDeskRuntimeBackend backend = backend();
         return backend == null ? -1 : backend.inputSelectionVersion();

@@ -45,6 +45,7 @@ interface MagicDeskRuntimeBackend {
     boolean inputTransitioning();
     String inputError();
     String inputKeyboardPlacementError();
+    DisplayInputSession.KeyboardPlacementHold inputKeyboardPlacementHold();
     void showInputKeyboard(int displayId, TaskRepository.ActionCallback completion);
 
     long inputSelectionVersion();

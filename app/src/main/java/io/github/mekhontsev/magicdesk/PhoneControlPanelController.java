@@ -149,8 +149,15 @@ final class PhoneControlPanelController {
         mStatus.setText(state.status);
         final String inputError = MagicDeskRuntime.inputError();
         final String keyboardError = MagicDeskRuntime.inputKeyboardPlacementError();
+        final DisplayInputSession.KeyboardPlacementHold keyboardHold =
+                MagicDeskRuntime.inputKeyboardPlacementHold();
         if (!inputError.isEmpty()) {
             mStatus.setText(inputError);
+        } else if (keyboardHold != DisplayInputSession.KeyboardPlacementHold.NONE) {
+            // Android's own placement for the display is a property, not a failure.
+            mStatus.setText(keyboardHold == DisplayInputSession.KeyboardPlacementHold.ON_PHONE
+                    ? R.string.keyboard_placement_held_on_phone
+                    : R.string.keyboard_placement_held_on_display);
         } else if (!keyboardError.isEmpty()) {
             mStatus.setText(mActivity.getString(R.string.keyboard_placement_failed, keyboardError));
         }

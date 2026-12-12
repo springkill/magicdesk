@@ -811,6 +811,8 @@
     <string name="settings_open_touchpad_automatically">Open touchpad automatically</string>
     <string name="settings_keyboard_on_app_display">Show keyboard on app display</string>
     <string name="keyboard_placement_failed">Screen keyboard placement unavailable; input routing remains active. %1$s</string>
+    <string name="keyboard_placement_held_on_phone">Android shows this display\'s screen keyboard on the phone. Input routing remains active.</string>
+    <string name="keyboard_placement_held_on_display">Android keeps the screen keyboard on this display. Input routing remains active.</string>
     <string name="touchpad_release_cursor">Release cursor</string>
     <string name="touchpad_release_cursor_hint">If a game captures the mouse, tap the cursor icon. The touchpad still controls the external display.</string>
     <string name="touchpad_release_cursor_failed">Could not focus the phone touchpad</string>

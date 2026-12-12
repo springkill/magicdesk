@@ -805,6 +805,8 @@
     <string name="settings_open_touchpad_automatically">Touchpad automatisch öffnen</string>
     <string name="settings_keyboard_on_app_display">Tastatur auf App-Bildschirm anzeigen</string>
     <string name="keyboard_placement_failed">Positionierung der Bildschirmtastatur nicht verfügbar; Eingaberouting bleibt aktiv. %1$s</string>
+    <string name="keyboard_placement_held_on_phone">Android zeigt die Bildschirmtastatur dieses Displays auf dem Telefon an. Eingaberouting bleibt aktiv.</string>
+    <string name="keyboard_placement_held_on_display">Android behält die Bildschirmtastatur auf diesem Display. Eingaberouting bleibt aktiv.</string>
     <string name="touchpad_release_cursor">Mauszeiger freigeben</string>
     <string name="touchpad_release_cursor_hint">Wenn ein Spiel die Maus einfängt, tippe auf das Mauszeigersymbol. Das Touchpad steuert weiterhin den externen Bildschirm.</string>
     <string name="touchpad_release_cursor_failed">Das Touchpad des Telefons konnte nicht fokussiert werden</string>

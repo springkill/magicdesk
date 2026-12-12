@@ -31,6 +31,9 @@ final class DisplayInputSession {
     private volatile boolean mTransitioning;
     private volatile String mError = "";
     private volatile String mKeyboardError = "";
+    /** A screen keyboard placement Android decides itself for the input display. */
+    enum KeyboardPlacementHold { NONE, ON_PHONE, ON_DISPLAY }
+    private volatile KeyboardPlacementHold mKeyboardHold = KeyboardPlacementHold.NONE;
     // The placement failure already reported for this acquisition. Edge crossing retargets the
     // route back and forth; a display that keeps refusing the placement is reported once.
     private volatile String mKeyboardFailureReported = "";
@@ -64,6 +67,7 @@ final class DisplayInputSession {
         mTransitioning = true;
         mError = "";
         mKeyboardError = "";
+        mKeyboardHold = KeyboardPlacementHold.NONE;
         mKeyboardFailureReported = "";
         mReadyDisplay = Display.INVALID_DISPLAY;
         DesktopShortcutService.setTargetDisplay(Display.INVALID_DISPLAY);
@@ -211,13 +215,19 @@ final class DisplayInputSession {
                 || mRouting.displayId() != mRequestedDisplay) return;
         try {
             if (mRouting.setKeyboardPlacement(mKeyboardOnAppDisplay)) {
-                if (mGeneration == generation) mKeyboardError = "";
+                if (mGeneration == generation) {
+                    mKeyboardError = "";
+                    mKeyboardHold = KeyboardPlacementHold.NONE;
+                }
                 return;
             }
             if (mGeneration != generation) return;
             // Android chose the placement itself, for example a forced desktop-mode display keeps its
             // own IME. That is a lasting property of the display, not a failed attempt: show it in the
             // status without a toast on every connection.
+            mKeyboardHold = mKeyboardOnAppDisplay
+                    ? KeyboardPlacementHold.ON_PHONE : KeyboardPlacementHold.ON_DISPLAY;
+            // Automation and diagnostics keep the English description; the panel localizes the hold.
             final String held = mKeyboardOnAppDisplay
                     ? "Android shows the screen keyboard for this display on the phone"
                     : "Android keeps the screen keyboard on this display";
@@ -230,6 +240,7 @@ final class DisplayInputSession {
             if (mGeneration != generation) return;
             final String message = ShellAccess.usefulMessage(error);
             mKeyboardError = message;
+            mKeyboardHold = KeyboardPlacementHold.NONE;
             if (message.equals(mKeyboardFailureReported)) return;
             mKeyboardFailureReported = message;
             CompatibilityDiagnostics.record("INPUT-IME-001",
@@ -296,6 +307,7 @@ final class DisplayInputSession {
     void stop(final java.util.function.Consumer<Boolean> completion) {
         mError = "";
         mKeyboardError = "";
+        mKeyboardHold = KeyboardPlacementHold.NONE;
         mKeyboardFailureReported = "";
         mRequestedDisplay = Display.INVALID_DISPLAY;
         final long generation = ++mGeneration;
@@ -332,6 +344,7 @@ final class DisplayInputSession {
     boolean transitioning() { return mTransitioning; }
     String error() { return mError; }
     String keyboardPlacementError() { return mKeyboardError; }
+    KeyboardPlacementHold keyboardPlacementHold() { return mKeyboardHold; }
 
     boolean movePointer(final float x, final float y) { return mMouse.movePointer(x, y); }
     boolean clickPointer(final int button) { return mMouse.clickPointer(button); }

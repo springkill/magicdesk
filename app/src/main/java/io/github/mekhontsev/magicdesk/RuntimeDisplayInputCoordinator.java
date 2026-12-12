@@ -233,6 +233,9 @@ final class RuntimeDisplayInputCoordinator {
     boolean transitioning() { return mInputSession.transitioning(); }
     String error() { return mInputSession.error(); }
     String keyboardPlacementError() { return mInputSession.keyboardPlacementError(); }
+    DisplayInputSession.KeyboardPlacementHold keyboardPlacementHold() {
+        return mInputSession.keyboardPlacementHold();
+    }
 
     void reconcileSoftwareKeyboardPolicy() {
         if (!mDestroyed) {

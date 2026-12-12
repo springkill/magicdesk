@@ -205,6 +205,10 @@ public final class MagicDeskRuntimeService extends Service
     @Override public String inputKeyboardPlacementError() {
         return mDisplayInput == null ? "" : mDisplayInput.keyboardPlacementError();
     }
+    @Override public DisplayInputSession.KeyboardPlacementHold inputKeyboardPlacementHold() {
+        return mDisplayInput == null
+                ? DisplayInputSession.KeyboardPlacementHold.NONE : mDisplayInput.keyboardPlacementHold();
+    }
 
     @Override public void showInputKeyboard(int displayId, TaskRepository.ActionCallback completion) {
         postRequest(() -> {

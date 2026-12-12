@@ -541,6 +541,11 @@ swapchain; this is a GPU copy, not direct scanout or CPU readback. Android's WSI
 acquire fence is waited on that worker; it is not exported as a cross-process
 semaphore. Session control and input remain independent of the output queue.
 
+Each hosted Surface votes the fastest refresh rate at its display's current
+size (`HostedFrameRate`). Without a vote, Android's content heuristics keep a
+desktop below the rate the user chose. The vote allows seamless switches only and
+the user's Android refresh setting still caps it; it is not a display-mode request.
+
 ## Completion And Failure
 
 Sync-fd export distinguishes an already completed operation from descriptor

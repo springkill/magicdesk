@@ -10,6 +10,11 @@ public final class HostedContentBoundaryTest {
         RuntimeSourceFixture.verify("io.github.mekhontsev.magicdesk",
                 RuntimeSourceFixture.methods("HostedSurfaceView", "attachSurface") + """
             static class SurfaceHolder { Object getSurface() { return this; } }
+            static class HostedFrameRate {
+                static int requests;
+                static void request(Object surface, Object display) { requests++; }
+            }
+            Object getDisplay() { return null; }
             static class Output {
                 final List<String> calls = new ArrayList<>();
                 void setSurface(Object surface, int width, int height) { calls.add("surface"); }
@@ -30,6 +35,7 @@ public final class HostedContentBoundaryTest {
                 fixture.attachSurface(new SurfaceHolder(), 640, 480);
                 check(fixture.output.calls.equals(List.of("surface")), "background output must not acquire focus");
                 check(fixture.captureUpdates == 1, "surface attachment must refresh pointer capture");
+                check(HostedFrameRate.requests == 1, "an attached surface must vote its display's rate");
                 fixture.windowFocus = true;
                 fixture.viewFocus = true;
                 fixture.output.calls.clear();

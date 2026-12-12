@@ -405,6 +405,7 @@ final class HostedSurfaceView extends SurfaceView implements SurfaceHolder.Callb
     @Override public void surfaceCreated(SurfaceHolder holder) { }
     private void attachSurface(SurfaceHolder holder, int width, int height) {
         if (output == null) return;
+        HostedFrameRate.request(holder.getSurface(), getDisplay());
         surfaceBinding.changed(holder.getSurface(), width, height);
         updatePointerCapture();
         // Window focus may arrive before the first Surface, or remain held while it is replaced.

@@ -9,6 +9,7 @@ import io.github.mekhontsev.magicdesk.wayland.WaylandSession;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +52,11 @@ final class WaylandExtendedDesktop implements WaylandSessions.Listener, DisplayM
     private String mEntryPath;
     private Consumer<Throwable> mPending;
     private boolean mOpening;
+    /**
+     * Main thread. Outputs whose viewer is opening, to its display. A viewer takes its toplevel
+     * only after it starts, so an output stays here until it is hosted, moves or goes.
+     */
+    private final Map<Integer, Integer> mViewers = new HashMap<>();
     private boolean mWatchingDisplays;
     private boolean mClosed;
     private final Runnable mTimeout = () -> finish(new IOException(
@@ -110,6 +116,7 @@ final class WaylandExtendedDesktop implements WaylandSessions.Listener, DisplayM
             }
             // The launch's viewer on the first display shows the first output.
             session.extension.mOutputs.place(WaylandDesktopOutputs.FIRST, displays.get(0));
+            session.extension.mViewers.put(WaylandDesktopOutputs.FIRST, displays.get(0));
             session.extension.extend(context, entryPath, displays, complete);
         }));
     }
@@ -237,25 +244,14 @@ final class WaylandExtendedDesktop implements WaylandSessions.Listener, DisplayM
     /** Main thread. Opens a viewer for the next output that has mapped but shows nowhere. */
     private void openNext() {
         if (mPending == null || mOpening) return;
-        final Map<Integer, WaylandSession.Window> windows = WaylandDesktopOutputs.windows(mSession.windows());
-        boolean complete = true;
-        for (final Map.Entry<Integer, Integer> entry : mOutputs.outputs().entrySet()) {
-            final int displayId = entry.getValue();
-            if (displayId == WaylandDesktopOutputs.UNPLACED) continue;
-            final WaylandSession.Window window = windows.get(entry.getKey());
-            if (window == null || !window.mapped()) {
-                complete = false;
-                continue;
-            }
-            if (mSession.hostTaskId(window.id()) >= 0) continue;
-            complete = false;
-            // A viewer opening there (the launch) takes this output when the toplevel maps.
-            if (mSession.presentation.showsWholeDesktopOn(displayId)) continue;
+        final WaylandDesktopOutputs.ViewerRequest next = mOutputs.nextViewer(mSession.windows(),
+                window -> mSession.hostTaskId(window) >= 0, mSession.presentation::showsWholeDesktopOn, mViewers);
+        if (next.output() != 0) {
             mOpening = true;
-            open(displayId, window.id());
+            open(next.displayId(), next.window());
             return;
         }
-        if (complete) {
+        if (next.complete()) {
             Log.i(TAG, "the desktop shows outputs " + mOutputs.outputs());
             finish(null);
         }
@@ -304,6 +300,8 @@ final class WaylandExtendedDesktop implements WaylandSessions.Listener, DisplayM
 
     private void finish(final Throwable error) {
         MAIN.removeCallbacks(mTimeout);
+        // A later extension may open again what did not open now.
+        if (error != null) mViewers.clear();
         final Consumer<Throwable> pending = mPending;
         mPending = null;
         if (pending != null) pending.accept(error);

@@ -115,4 +115,45 @@ public final class WaylandDesktopOutputsTest {
         assertEquals(6, outputs.windowFor(catalog, 7));
         assertEquals(0, outputs.windowFor(catalog, 48));
     }
+
+    @Test public void eachOutputGetsOneViewerUntilItIsHosted() {
+        var outputs = new WaylandDesktopOutputs();
+        outputs.place(WaylandDesktopOutputs.FIRST, 49);
+        outputs.extend(List.of(49, 0), 4);
+        var opening = new java.util.HashMap<Integer, Integer>();
+        // The launch viewer is opening on the first display before its toplevel maps.
+        opening.put(WaylandDesktopOutputs.FIRST, 49);
+        var hosted = new java.util.HashSet<Long>();
+        var catalog = List.of(window(1, true, 3840, 2160, 1), window(7, true, 640, 480, 2));
+        var next = outputs.nextViewer(catalog, hosted::contains, display -> false, opening);
+        assertEquals(new WaylandDesktopOutputs.ViewerRequest(false, 2, 0, 7), next);
+        // Until its viewer hosts the toplevel, an output never gets a second viewer.
+        for (int change = 0; change < 3; change++) {
+            assertEquals(new WaylandDesktopOutputs.ViewerRequest(false, 0, WaylandDesktopOutputs.UNPLACED, 0),
+                    outputs.nextViewer(catalog, hosted::contains, display -> false, opening));
+        }
+        hosted.add(1L);
+        hosted.add(7L);
+        assertTrue(outputs.nextViewer(catalog, hosted::contains, display -> false, opening).complete());
+        assertTrue(opening.isEmpty());
+        // A viewer the user closed later opens again on the next extension.
+        hosted.remove(7L);
+        assertEquals(new WaylandDesktopOutputs.ViewerRequest(false, 2, 0, 7),
+                outputs.nextViewer(catalog, hosted::contains, display -> false, opening));
+    }
+
+    @Test public void viewersWaitForMappedToplevelsAndOtherViewersOnTheirDisplay() {
+        var outputs = new WaylandDesktopOutputs();
+        outputs.extend(List.of(49, 0), 4);
+        var opening = new java.util.HashMap<Integer, Integer>();
+        var catalog = List.of(window(1, false, 0, 0, 1), window(7, true, 640, 480, 2));
+        // Another whole-desktop viewer opening on display 0 takes output 2 there.
+        var next = outputs.nextViewer(catalog, window -> false, display -> display == 0, opening);
+        assertEquals(new WaylandDesktopOutputs.ViewerRequest(false, 0, WaylandDesktopOutputs.UNPLACED, 0), next);
+        // A request for a display that lost its output is forgotten.
+        opening.put(2, 0);
+        outputs.remove(0);
+        outputs.nextViewer(catalog, window -> false, display -> false, opening);
+        assertTrue(opening.isEmpty());
+    }
 }

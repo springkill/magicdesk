@@ -7,6 +7,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntPredicate;
+import java.util.function.LongPredicate;
 
 /**
  * The outputs of one whole Wayland desktop and the display each one shows on.
@@ -164,6 +166,42 @@ final class WaylandDesktopOutputs {
             next += window == null ? 1 : Math.max(1, window.width());
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * What the placed outputs' viewers still need: none ({@code complete}), a viewer for
+     * {@code output} showing {@code window} on {@code displayId}, or nothing to do yet (output 0).
+     */
+    record ViewerRequest(boolean complete, int output, int displayId, long window) { }
+
+    /**
+     * Chooses the next viewer to open. {@code opening} maps outputs whose viewer is opening to
+     * its display; a viewer takes its toplevel only after it starts, so an output stays there
+     * until {@code hosted} reports its toplevel, or it moves or goes. The chosen output is added.
+     * An output also waits while {@code showsWholeDesktop} reports another viewer opening on
+     * its display.
+     */
+    ViewerRequest nextViewer(final List<WaylandSession.Window> catalog, final LongPredicate hosted,
+            final IntPredicate showsWholeDesktop, final Map<Integer, Integer> opening) {
+        final Map<Integer, WaylandSession.Window> windows = windows(catalog);
+        opening.entrySet().removeIf(viewer -> !viewer.getValue().equals(mOutputs.get(viewer.getKey())));
+        boolean complete = true;
+        for (final Map.Entry<Integer, Integer> entry : mOutputs.entrySet()) {
+            final int output = entry.getKey();
+            final int displayId = entry.getValue();
+            if (displayId == UNPLACED) continue;
+            final WaylandSession.Window window = windows.get(output);
+            final boolean mapped = window != null && window.mapped();
+            if (mapped && hosted.test(window.id())) {
+                opening.remove(output);
+                continue;
+            }
+            complete = false;
+            if (!mapped || opening.containsKey(output) || showsWholeDesktop.test(displayId)) continue;
+            opening.put(output, displayId);
+            return new ViewerRequest(false, output, displayId, window.id());
+        }
+        return new ViewerRequest(complete, 0, UNPLACED, 0);
     }
 
     /** Toplevels of {@code catalog} that the compositor tied to an output, by output. */

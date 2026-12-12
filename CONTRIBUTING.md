@@ -15,41 +15,27 @@ Android Studio, IntelliJ IDEA, or another Gradle-aware editor; do not open the
 
 ## Branches And Releases
 
-The repository uses two permanent branches:
-
-- `main` is the verified, release-ready line and remains the default branch.
-- `develop` is the integration line for everyday changes and external pull
-  requests. Base contributions on `develop` and select it as the PR target.
-
-Maintainers can commit directly to `develop`; per-task branches are not required.
-Keep changes reviewable and separate no-functional-change (NFC) refactoring from
-new behavior. CI verifies both branches and their pull requests, including
-documentation-only changes so required checks always complete. The Linux `build`
-check is required for ordinary updates to `main`.
-Administrators may merge a release into `main` before CI; publication still
-requires successful CI on that exact commit. Both branches reject force pushes
-and deletion; no second reviewer is required.
-
-Only a successful `develop` push updates the release-signed development APK.
-The rolling prerelease keeps its existing `development` tag and download URL;
-it is not a third branch. PR builds do not receive signing credentials. Changes
-must pass the Linux build and verification before the development APK is published.
+The repository has one permanent branch, `main`, which is also the default
+branch. Do everyday work on short-lived branches named by purpose, such as
+`feature/<topic>`, `fix/<topic>`, `docs/<topic>` or `chore/<topic>`, and merge
+them into `main` with ordinary merges once they pass verification. Maintainers
+may also commit small changes directly to `main`. Delete a branch after it is
+merged. Keep changes reviewable and separate no-functional-change (NFC)
+refactoring from new behavior. CI verifies `main` and pull requests that target
+it, including documentation-only changes so required checks always complete.
 
 To release, push the complete release candidate (including notes and dependency
-pins) to `develop` first. Then merge that published state into `main`.
-Main CI runs Linux checks and builds the signed APK with its final
-version; a preliminary `develop` build is not required. Complete the device
-checks required by the changed subsystems, then tag `vVERSION`, matching
-`magicDeskVersionName`. The release workflow checks tag/version identity,
-ancestry in `main`, successful main CI, artifact commit/run identity, checksums
-and APK signature/version. It publishes that verified APK without rebuilding.
-Manual promotion must also run on `main`. Missing or expired CI artifacts
-require rerunning main CI, not a separate unchecked release build.
+pins) to `main`. Main CI runs Linux checks and builds the signed APK with its
+final version. Complete the device checks required by the changed subsystems,
+then tag `vVERSION`, matching `magicDeskVersionName`. The release workflow
+checks tag/version identity, ancestry in `main`, successful main CI, artifact
+commit/run identity, checksums and APK signature/version. It publishes that
+verified APK without rebuilding. Missing or expired CI artifacts require
+rerunning main CI, not a separate unchecked release build.
 
-After publishing, merge `main` back into `develop`, then run
-`scripts/start-next-version.sh VERSION VERSION_CODE` there and publish the
-version-bump commit. `main` keeps the released version; `develop` must have a
-newer version and versionCode. Ordinary pushes do not bump either value.
+After publishing, run `scripts/start-next-version.sh VERSION VERSION_CODE` on
+`main` and publish the version-bump commit. Ordinary pushes do not bump the
+version or versionCode.
 Use `N.0` for a planned MagicDesk release and `N.1`, `N.2`, etc. for
 maintenance releases of that milestone. Android's versionCode always increases.
 Shroot and ShrootKit choose their own milestones independently.

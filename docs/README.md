@@ -73,7 +73,7 @@ For verification, choose the owner of the behavior:
   [third-party notices](../THIRD_PARTY_NOTICES.md), [security](../SECURITY.md)
 
 Version-specific notes live in `docs/releases/VERSION.md`. Maintain the next
-version's file on `develop` with concise, implemented changes. CI includes it
+version's file on `main` with concise, implemented changes. CI includes it
 from the verified source archive in the rolling prerelease, marked as preliminary;
 the same file becomes the numbered release notes. `scripts/start-next-version.sh`
 creates the next file without overwriting existing notes. Published notes retain

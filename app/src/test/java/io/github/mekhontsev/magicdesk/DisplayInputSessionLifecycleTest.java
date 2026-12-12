@@ -306,6 +306,33 @@ public final class DisplayInputSessionLifecycleTest {
                 """);
     }
 
+    @Test public void aPlacementHeldByAndroidIsShownWithoutAWarning() throws Exception {
+        RuntimeSourceFixture.verify(fixture() + """
+                public static void verify() throws Exception {
+                    Fixture f = new Fixture();
+                    var reports = new ArrayList<String>();
+                    f.mKeyboardFailure = reports::add;
+                    ShellAccess.proceed.countDown();
+                    ShellInputRoutingHandle.holding = 40;
+                    for (int round = 0; round < 2; round++) {
+                        f.reconcile(40, false);
+                        f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                        check(f.isRoutingReady(40) && f.mError.isEmpty(), "a held placement aborted input");
+                        check(f.mKeyboardError.contains("keeps the screen keyboard on this display"),
+                                "the held placement is not visible: " + f.mKeyboardError);
+                        f.retarget(0, false, () -> {});
+                        f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                        check(f.mKeyboardError.isEmpty(), "the built-in display kept the held placement");
+                        f.stop(ignored -> {});
+                        f.mWorker.submit(() -> {}).get(2, TimeUnit.SECONDS);
+                    }
+                    check(reports.isEmpty(), "a placement Android holds was reported as a failure: " + reports);
+                    f.mWorker.shutdown();
+                    check(f.mWorker.awaitTermination(2, TimeUnit.SECONDS), "worker leaked");
+                }
+                """);
+    }
+
     @Test public void staleKeyboardWarningCannotOutliveReleaseOrSuccessfulSwitch() throws Exception {
         RuntimeSourceFixture.verify(fixture() + """
                 public static void verify() throws Exception {
@@ -407,17 +434,19 @@ public final class DisplayInputSessionLifecycleTest {
                     int id;
                     volatile boolean active = true, fail, failIme;
                     boolean keyboardOnAppDisplay;
-                    static int refusing = -1;
+                    static int refusing = -1, holding = -1;
                     static final List<String> order = new ArrayList<>();
                     ShellInputRoutingHandle(int id) { this.id = id; }
                     int displayId() { return id; }
                     void retarget(int displayId) throws IOException { id = displayId; }
                     void requestKeyboard() throws IOException {}
-                    void setKeyboardPlacement(boolean enabled) throws IOException {
+                    boolean setKeyboardPlacement(boolean enabled) throws IOException {
                         if (fail || failIme) throw new IOException("policy failed");
                         order.add("placement");
                         if (id == refusing) throw new IOException("placement was not applied: display=" + id);
+                        if (id == holding) return false;
                         keyboardOnAppDisplay = enabled;
+                        return true;
                     }
                     void close() throws IOException {
                         if (fail) throw new IOException("restore failed");

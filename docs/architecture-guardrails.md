@@ -135,7 +135,10 @@ optional operation after route acquisition on every supported Android release.
 A failed initial or live policy change reports `keyboardPlacementError` separately
 from routing readiness and leaves physical input and the phone touchpad active.
 Control panel and compatibility diagnostics expose that warning; a successful
-policy change or input release clears it.
+policy change or input release clears it. When Android reports that it keeps its own
+placement after the write (a display forced into desktop mode keeps a local IME),
+the privileged call returns that result instead of failing; the warning names it
+and no toast is shown, because every new connection would repeat it.
 Settings refresh completes after the input worker finishes applying the policy,
 not when the change is queued. Taskbar checkboxes dismiss their menu only after
 that completion; stale callbacks cannot dismiss a replacement menu. Context

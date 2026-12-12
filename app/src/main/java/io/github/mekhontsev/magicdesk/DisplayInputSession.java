@@ -210,8 +210,22 @@ final class DisplayInputSession {
         if (mGeneration != generation || mRouting == null
                 || mRouting.displayId() != mRequestedDisplay) return;
         try {
-            mRouting.setKeyboardPlacement(mKeyboardOnAppDisplay);
-            if (mGeneration == generation) mKeyboardError = "";
+            if (mRouting.setKeyboardPlacement(mKeyboardOnAppDisplay)) {
+                if (mGeneration == generation) mKeyboardError = "";
+                return;
+            }
+            if (mGeneration != generation) return;
+            // Android chose the placement itself, for example a forced desktop-mode display keeps its
+            // own IME. That is a lasting property of the display, not a failed attempt: show it in the
+            // status without a toast on every connection.
+            final String held = mKeyboardOnAppDisplay
+                    ? "Android shows the screen keyboard for this display on the phone"
+                    : "Android keeps the screen keyboard on this display";
+            mKeyboardError = held;
+            if (held.equals(mKeyboardFailureReported)) return;
+            mKeyboardFailureReported = held;
+            CompatibilityDiagnostics.record("INPUT-IME-002",
+                    "Android keeps its own keyboard placement", held + ": display=" + mRequestedDisplay, null);
         } catch (IOException error) {
             if (mGeneration != generation) return;
             final String message = ShellAccess.usefulMessage(error);

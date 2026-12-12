@@ -416,7 +416,9 @@ the journal records the previous target so recovery restores the original
 association. A crossing reads one input inventory: it selects the routed ports
 and anchors the ownership checks, and the acknowledged moves complete the
 lease without another `dumpsys input`. Keyboard placement follows the route; a placement the display
-refuses is reported once per input acquisition, not on every crossing. Android
+refuses is reported once per input acquisition, not on every crossing. A placement
+Android itself keeps, such as the local IME of a display forced into desktop mode,
+appears in `keyboardPlacementError` and diagnostics without a toast. Android
 then recenters the cursor on the new display, and `PointerLanding` corrects it
 with the virtual phone pointer: it pushes against the arrival edge, then closes
 the loop along that edge from hover reports, one frame apart, refining Android's

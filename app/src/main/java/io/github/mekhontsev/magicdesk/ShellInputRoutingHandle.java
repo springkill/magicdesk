@@ -54,12 +54,13 @@ final class ShellInputRoutingHandle implements Closeable {
         }
     }
 
-    synchronized void setKeyboardPlacement(final boolean onAppDisplay) throws IOException {
+    /** Returns false when Android keeps another keyboard placement for the routed display. */
+    synchronized boolean setKeyboardPlacement(final boolean onAppDisplay) throws IOException {
         if (mClosed) {
             throw new IOException("input routing is closed");
         }
         try {
-            mService.setInputKeyboardPlacement(mOwnerToken, onAppDisplay);
+            return mService.setInputKeyboardPlacement(mOwnerToken, onAppDisplay);
         } catch (RemoteException | RuntimeException error) {
             throw new IOException("keyboard placement failed: " + ShellAccess.usefulMessage(error), error);
         }

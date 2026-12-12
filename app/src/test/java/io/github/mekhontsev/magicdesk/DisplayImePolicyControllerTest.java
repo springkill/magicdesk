@@ -1,6 +1,8 @@
 package io.github.mekhontsev.magicdesk;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 
 import java.util.ArrayList;
@@ -169,11 +171,12 @@ public final class DisplayImePolicyControllerTest {
         final FakeApi api = new FakeApi();
         final DisplayImePolicyController policy = new DisplayImePolicyController(api);
         api.enforcedPolicy = 0;
-        final IllegalStateException error = assertThrows(IllegalStateException.class,
-                () -> policy.configure(2, false));
-        assertEquals("display IME placement was not applied: display=2, requested=1, actual=0",
-                error.getMessage());
-        policy.configure(2, true);
+        assertFalse(policy.configure(2, false));
+        assertEquals(Integer.valueOf(0), api.values.get(2));
+        assertFalse("a held placement must be requested again, not cached",
+                policy.configure(2, false));
+        assertEquals(List.of("2=1", "2=1"), api.writes);
+        assertTrue(policy.configure(2, true));
         policy.close();
         assertEquals(Integer.valueOf(0), api.values.get(2));
     }
@@ -182,7 +185,7 @@ public final class DisplayImePolicyControllerTest {
         final FakeApi api = new FakeApi();
         final DisplayImePolicyController policy = new DisplayImePolicyController(api);
         api.enforcedPolicy = 0;
-        assertThrows(IllegalStateException.class, () -> policy.configure(2, false));
+        assertFalse(policy.configure(2, false));
         policy.close();
         assertEquals(List.of("2=1"), api.writes);
     }

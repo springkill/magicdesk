@@ -96,7 +96,8 @@ interface IShellCommandService {
     // Moves the owner's routed devices to another display in place (pointer edge crossing).
     void retargetInputRouting(IBinder ownerToken, int displayId) = 168;
 
-    void setInputKeyboardPlacement(IBinder ownerToken, boolean onAppDisplay) = 139;
+    // Returns false when Android keeps another keyboard placement for the routed display.
+    boolean setInputKeyboardPlacement(IBinder ownerToken, boolean onAppDisplay) = 139;
     void requestInputKeyboard(IBinder ownerToken) = 154;
 
     // Requests dismissal of the current IME, even when it is shown on another display.

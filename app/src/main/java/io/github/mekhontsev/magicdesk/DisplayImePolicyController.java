@@ -35,18 +35,22 @@ final class DisplayImePolicyController implements AutoCloseable {
         mApi = api;
     }
 
-    synchronized void configure(final int displayId, final boolean onAppDisplay)
+    /**
+     * Returns false when Android keeps another effective policy for the display, as it does for
+     * the IME of a display forced into desktop mode. Restoration ownership is retained either way.
+     */
+    synchronized boolean configure(final int displayId, final boolean onAppDisplay)
             throws ReflectiveOperationException {
         final int target = displayId > 0 ? displayId : -1;
         final int policy = onAppDisplay ? LOCAL : FALLBACK_TO_DEFAULT_DISPLAY;
         if (target == mDisplayId && mAppliedPolicy == policy && mPendingPolicy < 0) {
-            return;
+            return true;
         }
         if (target != mDisplayId) {
             restore();
         }
         if (target < 0) {
-            return;
+            return true;
         }
         final int current = mApi.get(target);
         if (mDisplayId < 0) {
@@ -59,11 +63,12 @@ final class DisplayImePolicyController implements AutoCloseable {
         // failed live switch must still restore the original, not the last mode.
         if (current == mPendingPolicy) mAppliedPolicy = current;
         mPendingPolicy = policy;
-        if (current != policy) {
-            setAndConfirm(target, policy);
+        if (current != policy && !write(target, policy)) {
+            return false;
         }
         mAppliedPolicy = policy;
         mPendingPolicy = -1;
+        return true;
     }
 
     private void restore() throws ReflectiveOperationException {
@@ -72,7 +77,10 @@ final class DisplayImePolicyController implements AutoCloseable {
             final int current = mApi.get(mDisplayId);
             if (current != mPreviousPolicy
                     && (current == mAppliedPolicy || current == mPendingPolicy)) {
-                setAndConfirm(mDisplayId, mPreviousPolicy);
+                if (!write(mDisplayId, mPreviousPolicy)) {
+                    throw new IllegalStateException("display IME placement was not restored: display="
+                            + mDisplayId + ", requested=" + mPreviousPolicy);
+                }
             }
         }
         mDisplayId = -1;
@@ -80,13 +88,9 @@ final class DisplayImePolicyController implements AutoCloseable {
         mPendingPolicy = -1;
     }
 
-    private void setAndConfirm(int displayId, int policy) throws ReflectiveOperationException {
+    private boolean write(int displayId, int policy) throws ReflectiveOperationException {
         mApi.set(displayId, policy);
-        final int actual = mApi.get(displayId);
-        if (actual != policy) {
-            throw new IllegalStateException("display IME placement was not applied: display="
-                    + displayId + ", requested=" + policy + ", actual=" + actual);
-        }
+        return mApi.get(displayId) == policy;
     }
 
     @Override

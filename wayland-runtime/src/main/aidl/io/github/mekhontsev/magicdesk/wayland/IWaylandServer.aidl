@@ -9,6 +9,7 @@ interface IWaylandServer {
     oneway void viewport(long output, long generation, int x, int y, int width, int height, boolean configureClient);
     oneway void setVisible(long output, boolean visible);
     oneway void scale(long output, double scale);
+    oneway void refresh(long output, int refreshMilliHz);
     oneway void releaseOutput(long output);
     oneway void focus(long output, boolean focused);
     oneway void pointer(long output, double x, double y);

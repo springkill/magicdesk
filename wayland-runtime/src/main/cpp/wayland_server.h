@@ -153,6 +153,9 @@ MdwOutput *mdw_output_create(MdwServer *server, uint64_t window, int width, int 
 MdwOutput *mdw_output_borrow_dependents(MdwOutput *parent);
 bool mdw_output_resize(MdwOutput *output, int width, int height);
 bool mdw_output_scale(MdwOutput *output, double scale);
+/* The refresh of the host display that shows a monitor and its dependents, in mHz; 0 follows
+ * the server's. Presentation feedback reports it, so nested compositors use the display's rate. */
+bool mdw_output_set_refresh(MdwOutput *output, int refresh_mhz);
 /* Select rendered family coordinates without configuring the client's content size. */
 bool mdw_output_viewport(MdwOutput *output, int x, int y, int width, int height);
 bool mdw_output_set_visible(MdwOutput *output, bool visible);

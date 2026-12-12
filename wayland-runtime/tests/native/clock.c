@@ -34,7 +34,54 @@ static void enable(struct wlr_output *output, bool enabled) {
     wlr_output_state_finish(&state);
 }
 
+struct Presented { struct wl_listener listener; int refresh_ns; };
+static void presented(struct wl_listener *listener, void *data) {
+    struct Presented *presented = wl_container_of(listener, presented, listener);
+    presented->refresh_ns = ((struct wlr_output_event_present *)data)->refresh;
+}
+
+static void commit_mode(struct wlr_output *output) {
+    struct wlr_output_state state;
+    wlr_output_state_init(&state);
+    wlr_output_state_set_custom_mode(&state, output->width, output->height, mdw_clock_output_refresh(output));
+    assert(wlr_output_commit_state(output, &state));
+    wlr_output_state_finish(&state);
+}
+
+/* Each output can follow its own host display; the server's rate covers the others. */
+static void per_output_refresh(void) {
+    struct wl_event_loop *loop = wl_event_loop_create();
+    struct wlr_backend *backend = mdw_clock_create(loop);
+    assert(backend && wlr_backend_start(backend));
+    struct wlr_output *own = mdw_clock_output(backend, 80, 60), *shared = mdw_clock_output(backend, 80, 60);
+    assert(own && shared);
+    enable(own, true);
+    enable(shared, true);
+    assert(mdw_clock_output_refresh(own) == 60000 && mdw_clock_output_refresh(shared) == 60000);
+    assert(!mdw_clock_output_set_refresh(own, 300000) && !mdw_clock_output_set_refresh(own, 1000));
+    assert(mdw_clock_output_set_refresh(own, 120000));
+    assert(mdw_clock_output_refresh(own) == 120000);
+    commit_mode(own);
+    mdw_clock_set_refresh(backend, 90000);
+    assert(own->refresh == 120000 && mdw_clock_output_refresh(own) == 120000);
+    assert(shared->refresh == 90000 && mdw_clock_output_refresh(shared) == 90000);
+    struct Presented feedback = {.listener.notify = presented};
+    wl_signal_add(&own->events.present, &feedback.listener);
+    enable(own, true);
+    wl_event_loop_dispatch_idle(loop);
+    assert(feedback.refresh_ns == 8333333);
+    assert(mdw_clock_output_set_refresh(own, 0) && mdw_clock_output_refresh(own) == 90000);
+    commit_mode(own);
+    enable(own, true);
+    wl_event_loop_dispatch_idle(loop);
+    assert(feedback.refresh_ns == 11111111);
+    wl_list_remove(&feedback.listener.link);
+    wlr_backend_destroy(backend);
+    wl_event_loop_destroy(loop);
+}
+
 int main(void) {
+    per_output_refresh();
     struct wl_event_loop *loop = wl_event_loop_create();
     struct wlr_backend *backend = mdw_clock_create(loop);
     assert(backend && wlr_backend_start(backend));
@@ -98,5 +145,5 @@ int main(void) {
     wl_list_remove(&second.frame.link);
     wlr_backend_destroy(backend);
     wl_event_loop_destroy(loop);
-    puts("frame clock: coalescing, independent outputs, idle, 120 Hz, clock replacement, reentrant commit, disable and pending destruction passed");
+    puts("frame clock: coalescing, independent outputs, idle, 120 Hz, clock replacement, reentrant commit, disable, pending destruction and per-output refresh passed");
 }

@@ -26,7 +26,10 @@ abstract class HostedViewerActivity extends Activity {
     private DisplayManager displays;
     private final DisplayManager.DisplayListener outputListener = new DisplayManager.DisplayListener() {
         @Override public void onDisplayAdded(int displayId) { }
-        @Override public void onDisplayChanged(int displayId) { }
+        @Override public void onDisplayChanged(int displayId) {
+            Display display = getDisplay();
+            if (display != null && display.getDisplayId() == displayId) outputChanged();
+        }
         @Override public void onDisplayRemoved(int displayId) {
             if (displayId != output || displayId == Display.DEFAULT_DISPLAY) return;
             output = Display.INVALID_DISPLAY;
@@ -42,6 +45,9 @@ abstract class HostedViewerActivity extends Activity {
     };
 
     public abstract boolean wholeDesktopViewer();
+
+    /** The display that shows this viewer changed its mode or state. */
+    protected void outputChanged() { }
 
     /** Ends this viewer without closing its client or session. */
     public abstract void detachHostedWindow();

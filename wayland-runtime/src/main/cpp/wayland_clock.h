@@ -17,5 +17,9 @@ bool mdw_clock_frame_ready(struct wlr_output *output);
  * A change recommits enabled outputs so clients see the new mode. */
 void mdw_clock_set_refresh(struct wlr_backend *backend, int refresh_mhz);
 int mdw_clock_refresh(struct wlr_backend *backend);
+/* The refresh of the host display that shows one output, in mHz; 0 follows the backend's.
+ * Returns false for a rate outside 24-240 Hz. The owner commits the output's next mode. */
+bool mdw_clock_output_set_refresh(struct wlr_output *output, int refresh_mhz);
+int mdw_clock_output_refresh(struct wlr_output *output);
 
 #endif

@@ -25,6 +25,7 @@ final class WaylandHostBinding implements AutoCloseable {
     private HostedTaskRequests taskRequests;
     private long fullscreenSerial = -1;
     private float scale;
+    private int refresh = -1;
 
     WaylandHostBinding(HostedViewerActivity activity, HostedSurfaceView surface, WaylandSessions.Session session, long window) {
         this.surface = surface;
@@ -34,6 +35,7 @@ final class WaylandHostBinding implements AutoCloseable {
         output = session.openOutput(window, surface.getWidth(), surface.getHeight());
         try {
             updateDensity();
+            updateRefresh();
             boolean directTouch = WaylandTouchSettings.enabled(activity);
             surface.bind(new WaylandSurfaceOutput(output, directTouch));
             surface.gamepads(session.execution.gamepads());
@@ -82,7 +84,16 @@ final class WaylandHostBinding implements AutoCloseable {
         });
     }
 
-    void refresh() { if (!closed) { updateDensity(); family.refresh(); geometryChanged(); updateFullscreen(); } }
+    void refresh() { if (!closed) { updateDensity(); updateRefresh(); family.refresh(); geometryChanged(); updateFullscreen(); } }
+    void displayChanged() { if (!closed) updateRefresh(); }
+    /** The output reports its own display's rate, not the phone's, so each monitor paces to its display. */
+    private void updateRefresh() {
+        var display = activity.getDisplay();
+        int next = display == null ? 0 : HostedFrameRate.milliHz(display.getRefreshRate());
+        if (refresh == next) return;
+        refresh = next;
+        output.refresh(next);
+    }
     private void updateDensity() {
         float next = session.unitScale(activity);
         if (scale == next) return;

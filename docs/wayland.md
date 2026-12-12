@@ -175,9 +175,11 @@ remains explicit, without a different UID or system-policy fallback.
   The standalone executor does not use the Java `Choreographer`: firmware hooks in
   its frame dispatch can require libraries that only zygote-started processes load. An
   independent deadline source at the same rate takes over when that display is unavailable
-  or off. Both stop at idle. Output modes report the default display's current
-  refresh rate (60 Hz until it is known), and presentation feedback carries that
-  frame interval. MagicDesk does not request an Android display mode. This is a shared scheduling clock, not per-monitor
+  or off. Both stop at idle. An output with a host reports the refresh rate of
+  that host's display; other outputs report the default display's current rate
+  (60 Hz until it is known). Presentation feedback carries that frame interval,
+  so nested KWin gives each monitor its own display's rate. MagicDesk does not
+  request an Android display mode. This is a shared scheduling clock, not per-monitor
   physical-vsync synchronization. Output credit, visibility and GPU fences still
   admit each output separately. Once scene output selection is established,
   frame callbacks are flushed before composition so clients can prepare their

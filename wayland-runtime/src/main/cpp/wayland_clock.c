@@ -30,6 +30,7 @@ struct Output {
     struct wl_event_source *present;
     uint32_t present_sequence;
     uint64_t scheduled;
+    int refresh_mhz;
 };
 
 static int64_t monotonic_ns(void) {
@@ -144,19 +145,36 @@ int mdw_clock_refresh(struct wlr_backend *base) {
     return clock->refresh_mhz;
 }
 
+static bool valid_refresh(int refresh_mhz) { return refresh_mhz >= 24000 && refresh_mhz <= 240000; }
+
+static void commit_refresh(struct Output *output, int refresh_mhz) {
+    if (!output->base.enabled || output->base.refresh == refresh_mhz) return;
+    struct wlr_output_state state;
+    wlr_output_state_init(&state);
+    wlr_output_state_set_custom_mode(&state, output->base.width, output->base.height, refresh_mhz);
+    wlr_output_commit_state(&output->base, &state);
+    wlr_output_state_finish(&state);
+}
+
 void mdw_clock_set_refresh(struct wlr_backend *base, int refresh_mhz) {
     struct Clock *clock = wl_container_of(base, clock, base);
-    if (refresh_mhz < 24000 || refresh_mhz > 240000 || refresh_mhz == clock->refresh_mhz) return;
+    if (!valid_refresh(refresh_mhz) || refresh_mhz == clock->refresh_mhz) return;
     clock->refresh_mhz = refresh_mhz;
     struct Output *output;
-    wl_list_for_each(output, &clock->outputs, link) {
-        if (!output->base.enabled) continue;
-        struct wlr_output_state state;
-        wlr_output_state_init(&state);
-        wlr_output_state_set_custom_mode(&state, output->base.width, output->base.height, refresh_mhz);
-        wlr_output_commit_state(&output->base, &state);
-        wlr_output_state_finish(&state);
-    }
+    wl_list_for_each(output, &clock->outputs, link)
+        if (!output->refresh_mhz) commit_refresh(output, refresh_mhz);
+}
+
+int mdw_clock_output_refresh(struct wlr_output *base) {
+    struct Output *output = wl_container_of(base, output, base);
+    return output->refresh_mhz ? output->refresh_mhz : output->clock->refresh_mhz;
+}
+
+bool mdw_clock_output_set_refresh(struct wlr_output *base, int refresh_mhz) {
+    struct Output *output = wl_container_of(base, output, base);
+    if (refresh_mhz && !valid_refresh(refresh_mhz)) return false;
+    output->refresh_mhz = refresh_mhz;
+    return true;
 }
 
 bool mdw_clock_frame_ready(struct wlr_output *base) {

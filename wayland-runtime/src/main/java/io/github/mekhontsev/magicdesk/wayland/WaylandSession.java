@@ -828,6 +828,8 @@ public final class WaylandSession implements AutoCloseable {
 
         public void focus(boolean focused) { command(() -> server.focus(id, focused)); }
         public void scale(double scale) { command(() -> server.scale(id, scale)); }
+        /** The refresh of the display that shows this output, in mHz; 0 follows the server's. */
+        public void refresh(int milliHz) { command(() -> server.refresh(id, milliHz)); }
         public void pointer(double x, double y) { command(() -> server.pointer(id, x, y)); }
         public void touch(int contact, HostedTouchPhase phase, double x, double y) {
             command(() -> server.touch(id, contact, phase.ordinal(), x, y));

@@ -752,6 +752,24 @@ bool mdw_output_refresh(MdwOutput *output) {
     return true;
 }
 
+static bool recommit_refresh(MdwOutput *output) {
+    if (output->output->refresh == mdw_clock_output_refresh(output->output)) return true;
+    return mdw_output_viewport(output, output->scene_output->x, output->scene_output->y,
+            output->viewport_width, output->viewport_height);
+}
+
+bool mdw_output_set_refresh(MdwOutput *output, int refresh_mhz) {
+    if (!output || output->parent || !output->output || !output->scene_output) return false;
+    if (!mdw_clock_output_set_refresh(output->output, refresh_mhz)) return false;
+    // Dependent render targets present on the same host display.
+    MdwOutput *dependents = output->dependents;
+    if (dependents && dependents->scene_output) {
+        mdw_clock_output_set_refresh(dependents->output, refresh_mhz);
+        recommit_refresh(dependents);
+    }
+    return recommit_refresh(output);
+}
+
 void mdw_server_set_events(MdwServer *server, const MdwEvents *events) {
     server->events = events ? *events : (MdwEvents){0};
 }
@@ -818,6 +836,8 @@ MdwOutput *mdw_output_borrow_dependents(MdwOutput *parent) {
     if (!output) return NULL;
     output->parent = parent;
     parent->dependents = output;
+    int refresh = mdw_clock_output_refresh(parent->output);
+    if (refresh != mdw_clock_refresh(parent->server->backend)) mdw_clock_output_set_refresh(output->output, refresh);
     mdw_output_refresh(parent);
     return output;
 }
@@ -886,7 +906,7 @@ bool mdw_output_viewport(MdwOutput *output, int x, int y, int width, int height)
         wlr_output_state_set_render_format(&state, DRM_FORMAT_ABGR8888);
         wlr_output_state_set_enabled(&state, true);
         wlr_output_state_set_scale(&state, output->render_scale);
-        wlr_output_state_set_custom_mode(&state, width, height, mdw_clock_refresh(output->server->backend));
+        wlr_output_state_set_custom_mode(&state, width, height, mdw_clock_output_refresh(output->output));
         committed = commit_geometry(output, &state);
         wlr_output_state_finish(&state);
     }
@@ -911,7 +931,7 @@ bool mdw_output_set_visible(MdwOutput *output, bool visible) {
             wlr_output_state_set_render_format(&state, DRM_FORMAT_ABGR8888);
             wlr_output_state_set_scale(&state, output->render_scale);
             wlr_output_state_set_custom_mode(&state, output->viewport_width, output->viewport_height,
-                    mdw_clock_refresh(output->server->backend));
+                    mdw_clock_output_refresh(output->output));
         }
         bool committed = visible ? commit_geometry(output, &state) : wlr_output_commit_state(output->output, &state);
         wlr_output_state_finish(&state);

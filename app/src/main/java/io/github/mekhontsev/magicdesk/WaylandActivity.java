@@ -137,6 +137,7 @@ public final class WaylandActivity extends HostedViewerActivity implements Wayla
         if (binding != null) binding.cursor(output, image, hotspotX, hotspotY, hidden);
     }
     @Override public void desktopPresentationChanged() { if (binding != null) binding.refresh(); }
+    @Override protected void outputChanged() { if (binding != null) binding.displayChanged(); }
     @Override public BuiltInWindowRegistry.Presentation taskPresentation() { return presentation; }
     @Override protected void onStart() { super.onStart(); if (binding != null) binding.visible(true); }
     @Override protected void onStop() { if (binding != null) binding.visible(false); super.onStop(); }

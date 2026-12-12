@@ -477,6 +477,11 @@ JNIEXPORT jboolean JNICALL JNI(nativeScale)(JNIEnv *env, jclass type, jlong outp
     return mdw_output_scale((void *)(intptr_t)output, scale);
 }
 
+JNIEXPORT jboolean JNICALL JNI(nativeRefresh)(JNIEnv *env, jclass type, jlong output, jint refresh_mhz) {
+    (void)env; (void)type;
+    return mdw_output_set_refresh((void *)(intptr_t)output, refresh_mhz);
+}
+
 JNIEXPORT jint JNICALL JNI(nativeDispatch)(JNIEnv *env, jclass type, jlong handle) {
     (void)env; (void)type;
     struct Bridge *bridge = (void *)(intptr_t)handle;

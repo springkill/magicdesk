@@ -290,6 +290,9 @@ public final class WaylandServer extends IWaylandServer.Stub {
     @Override public void scale(long id, double scale) {
         output(id, pointer -> { if (!nativeScale(pointer, scale)) failed(id, "Invalid Wayland output scale"); });
     }
+    @Override public void refresh(long id, int refreshMilliHz) {
+        output(id, pointer -> { if (!nativeRefresh(pointer, refreshMilliHz)) failed(id, "Invalid Wayland output refresh"); });
+    }
     @Override public void setVisible(long id, boolean visible) {
         output(id, pointer -> {
             if (!nativeSetVisible(pointer, visible)) failed(id, "Cannot change Wayland output visibility");
@@ -763,6 +766,7 @@ public final class WaylandServer extends IWaylandServer.Stub {
     private static native void nativeFrameConsumed(long output, boolean refresh);
     private static native void nativeFocus(long output, boolean focused);
     private static native boolean nativeScale(long output, double scale);
+    private static native boolean nativeRefresh(long output, int refreshMilliHz);
     private static native long nativeBorrowDependents(long output);
     private static native void nativePointer(long output, double x, double y);
     private static native void nativeTouch(long output, int contact, int phase, double x, double y);

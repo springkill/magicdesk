@@ -293,11 +293,12 @@ class WorkflowBoundaryTest(unittest.TestCase):
                 self.assertTrue(notes.endswith(contents))
                 self.assertEqual(b"verified APK", (root / "dist/MagicDesk-development.apk").read_bytes())
 
-    def test_development_publication_uses_only_develop(self):
+    def test_development_publication_uses_only_main_pushes(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         publish = workflow.split("  publish-development:\n", 1)[1]
-        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/develop'", publish)
-        self.assertIn("magicdesk-develop-$GITHUB_RUN_NUMBER", publish)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publish)
+        self.assertIn("magicdesk-main-$GITHUB_RUN_NUMBER", publish)
+        self.assertNotIn("develop", workflow.split("jobs:", 1)[0])
         self.assertIn("tag=development", publish)
         self.assertNotIn("paths-ignore:", workflow)
         self.assertIn("VERSION_CHANNEL: ${{ github.base_ref || github.ref_name }}", workflow)
@@ -326,12 +327,12 @@ class WorkflowBoundaryTest(unittest.TestCase):
         self.assertNotIn('secrets.MAGICDESK_RELEASE_', workflow)
         self.assertIn('cancel-in-progress: false', workflow)
 
-    def test_main_build_has_release_version_and_develop_has_suffix(self):
+    def test_main_build_has_release_version(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         signed = workflow.split("      - name: Lint and build signed APKs\n", 1)[1].split("      - name:", 1)[0]
+        # A release tag publishes this exact main artifact, so main never adds a suffix.
         self.assertIn('version_args=()', signed)
-        self.assertIn('if [[ "$GITHUB_REF" == refs/heads/develop ]]; then', signed)
-        self.assertIn('version_args=(-PMAGICDESK_VERSION_SUFFIX=', signed)
+        self.assertNotIn('MAGICDESK_VERSION_SUFFIX', signed)
         self.assertIn('"${version_args[@]}"', signed)
 
 

@@ -4,11 +4,9 @@ on:
   push:
     branches:
       - main
-      - develop
   pull_request:
     branches:
       - main
-      - develop
   workflow_dispatch:
 
 permissions:
@@ -134,11 +132,8 @@ jobs:
           ORG_GRADLE_PROJECT_MAGICDESK_RELEASE_KEY_PASSWORD: ${{ secrets.MAGICDESK_RELEASE_KEY_PASSWORD }}
         shell: bash
         run: |
+          # Main builds keep the release version: a tag publishes this exact artifact.
           version_args=()
-          if [[ "$GITHUB_REF" == refs/heads/develop ]]; then
-            short_sha=$(printf '%s' "$GITHUB_SHA" | cut -c1-7)
-            version_args=(-PMAGICDESK_VERSION_SUFFIX="dev.$GITHUB_RUN_NUMBER.$short_sha")
-          fi
           ./gradlew --no-daemon \
             "${version_args[@]}" \
             :app:testDebugUnitTest \
@@ -258,7 +253,7 @@ jobs:
             **/build/reports/tests/**
 
   publish-development:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs:
       - build
     runs-on: ubuntu-24.04
@@ -276,7 +271,7 @@ jobs:
           mkdir -p download
           gh run download "$GITHUB_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
-            --name "magicdesk-develop-$GITHUB_RUN_NUMBER" \
+            --name "magicdesk-main-$GITHUB_RUN_NUMBER" \
             --dir download
 
       - name: Prepare stable development assets
@@ -305,7 +300,7 @@ jobs:
             sha256sum ./*.apk ./*-source.tar.gz > SHA256SUMS
           )
           cat > development-notes.md <<EOF
-          This is the latest release-signed development build from \`develop\`.
+          This is the latest release-signed development build from \`main\`.
           The notes below are preliminary. This build may be less stable than a numbered release.
 
           - Version: \`$version\`

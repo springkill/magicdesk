@@ -97,7 +97,6 @@ class VersionChannelTest(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.assertIn("baseline v2.1", versions.verify(self.repo, "release", "v2.1.0.1"))
         self.assertIn("main: 2.1.0.1 (220)", versions.verify(self.repo, "main"))
-        self.git("switch", "-qc", "develop")
         result = self.run_next_version("2.1.0.2", "221")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("baseline v2.1.0.1 (220)", versions.verify(self.repo, "develop"))
@@ -186,19 +185,19 @@ class VersionChannelTest(unittest.TestCase):
         return subprocess.run(["sh", str(scripts / "start-next-version.sh"), name, code],
                               text=True, capture_output=True, check=False)
 
-    def test_next_cycle_only_changes_develop(self):
+    def test_next_cycle_only_changes_main(self):
         original = (self.repo / "gradle.properties").read_bytes()
+        self.git("switch", "-qc", "feature/topic")
         result = self.run_next_version()
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("on develop", result.stderr)
+        self.assertIn("on main", result.stderr)
         self.assertEqual(original, (self.repo / "gradle.properties").read_bytes())
-        self.git("switch", "-qc", "develop")
+        self.git("switch", "-q", "main")
         result = self.run_next_version()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("develop: 2.1.1 (220)", versions.verify(self.repo, "develop"))
 
     def test_local_preparation_rejects_equal_versions_and_invalid_arguments_without_edits(self):
-        self.git("switch", "-qc", "develop")
         original = (self.repo / "gradle.properties").read_bytes()
         for name, code in (("2.1.0", "220"), ("2.1.0.0", "220"),
                            ("2.2\nignored", "220"), ("2.2", "2147483648"),
@@ -216,7 +215,6 @@ class VersionChannelTest(unittest.TestCase):
         self.assertIn("detached HEAD", result.stderr)
 
     def test_next_cycle_accepts_major_minor_version(self):
-        self.git("switch", "-qc", "develop")
         result = self.run_next_version("2.3", "220")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("develop: 2.3 (220)", versions.verify(self.repo, "develop"))
@@ -224,7 +222,6 @@ class VersionChannelTest(unittest.TestCase):
                          (self.repo / "docs/releases/2.3.md").read_text(encoding="utf-8"))
 
     def test_next_cycle_preserves_prepared_notes(self):
-        self.git("switch", "-qc", "develop")
         notes = self.repo / "docs/releases/2.3.md"
         notes.parent.mkdir(parents=True)
         contents = "# MagicDesk 2.3\n\n- Prepared release notes.\n"

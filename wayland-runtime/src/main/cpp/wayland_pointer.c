@@ -85,6 +85,13 @@ void mdw_pointer_refresh(MdwServer *server) {
     publish(pointer, pointer->serial);
 }
 
+void mdw_pointer_retry(MdwServer *server) {
+    // A refused persistent lock is requested again when its host regains focus,
+    // as the protocol reactivates it when the pointer returns.
+    if (server->pointer) server->pointer->declined = false;
+    mdw_pointer_refresh(server);
+}
+
 static void created(struct wl_listener *listener, void *data) {
     (void)data;
     struct MdwPointer *pointer = wl_container_of(listener, pointer, created);

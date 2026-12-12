@@ -1046,6 +1046,7 @@ bool mdw_output_focus(MdwOutput *output, bool focused) {
     }
     if (!accepts_input(output)) return false;
     claim_pointer(output);
+    mdw_pointer_retry(server);
     if (!output->view->keyboard_allowed) return true;
     if (server->keyboard_owner == output) return true;
     // Android roots are presentation handles, not new Wayland focus domains.

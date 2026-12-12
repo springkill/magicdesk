@@ -870,6 +870,7 @@ int main(int argc, char **argv) {
     bool input_sent = false, text_sent = false, correction_sent = false, minimize_seen = false;
     bool idle_checked = !idle_feedback;
     int capture_stage = 0;
+    bool capture_refused = false;
     uint64_t old_capture = 0;
     uint64_t composing_editor = 0;
     while (!host.destroyed) {
@@ -989,8 +990,19 @@ int main(int argc, char **argv) {
                 text_sent = true;
             }
         }
+        if (pointer_lock_test && input_sent && !closing && capture_stage == 0 && !capture_refused && host.capture_serial) {
+            // Android can refuse capture, as when the viewer is not yet focused. A persistent
+            // lock is requested again once the output regains focus, not left refused.
+            uint64_t refused = host.capture_serial;
+            assert(mdw_output_pointer_capture(output, refused, false));
+            assert(host.capture_serial == 0 && !mdw_output_relative(output, refused, 1, 1));
+            assert(mdw_output_focus(output, true));
+            assert(host.capture_serial && host.capture_serial != refused);
+            old_capture = refused;
+            capture_refused = true;
+        }
         if (pointer_lock_test && input_sent && !closing) {
-            if ((capture_stage == 0 || capture_stage == 2 || (capture_stage == 3 && host.capture_requests == 3)) && host.capture_serial
+            if ((capture_stage == 0 || capture_stage == 2 || (capture_stage == 3 && host.capture_requests == 4)) && host.capture_serial
                     && host.capture_serial != old_capture) {
                 uint64_t serial = host.capture_serial;
                 assert(!mdw_output_relative(output, serial, .125, -.25));
@@ -1015,7 +1027,7 @@ int main(int argc, char **argv) {
                 assert(mdw_output_pointer(output, .25, .25));
                 capture_stage = 2;
             } else if (capture_stage == 6 && !strcmp(host.app_id, "pointer-unlocked")) {
-                assert(host.capture_requests == 3 && host.capture_releases == 3);
+                assert(capture_refused && host.capture_requests == 4 && host.capture_releases == 4);
                 assert(mdw_window_close(server, host.window));
                 closing = true;
             }
